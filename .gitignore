@@ -4,3 +4,5 @@ __pycache__/
 out
 website/
 docs-minimind/
+# Generated or downloaded training data
+dataset/*.jsonl
