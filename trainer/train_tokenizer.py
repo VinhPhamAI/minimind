@@ -1,14 +1,16 @@
-# Note: retraining the tokenizer (the "vocabulary") is not recommended; MiniMind already ships one and this script is for learning and reference only. Models trained on different vocabularies produce incompatible outputs and reduce model reuse in the community
-# Note: It is not recommended to re-train the tokenizer. MiniMind already includes one. This script is for learning and reference only. Training models with different tokenizers will lead to inconsistent outputs and reduce model reusability in the community.
+# Note: the main branch ships an English tokenizer in model/ (trained with this script on pretrain_en_mini.jsonl) and the
+# original Chinese tokenizer in model/tokenizer_zh/. Models trained with different tokenizers are not compatible with each other,
+# so only retrain it when you deliberately switch to a different data distribution.
 import os
 import json
+import argparse
 from tokenizers import decoders, models, pre_tokenizers, trainers, Tokenizer
 
-DATA_PATH = '../dataset/sft_t2t_mini.jsonl'
+DATA_PATH = '../dataset/pretrain_en_mini.jsonl'
 TOKENIZER_DIR = '../model_learn_tokenizer/'
 VOCAB_SIZE = 6400
 SPECIAL_TOKENS_NUM = 36
-MAX_LINES = 0  # 0 means read everything; a positive number reads only the first N lines (quick trial run)
+MAX_LINES = 100_000  # 0 means read everything; a positive number reads only the first N lines
 
 def get_texts(data_path, max_lines=MAX_LINES):
     """Yield text line by line for BPE training, supporting both main-branch data formats.
@@ -42,7 +44,7 @@ def get_texts(data_path, max_lines=MAX_LINES):
             f'Continuing to train would only produce an empty vocabulary.'
         )
 
-def train_tokenizer(data_path, tokenizer_dir, vocab_size, special_tokens_num=SPECIAL_TOKENS_NUM):
+def train_tokenizer(data_path, tokenizer_dir, vocab_size, special_tokens_num=SPECIAL_TOKENS_NUM, max_lines=MAX_LINES):
     tokenizer = Tokenizer(models.BPE())
     tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
     
@@ -67,7 +69,7 @@ def train_tokenizer(data_path, tokenizer_dir, vocab_size, special_tokens_num=SPE
         initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
         special_tokens=all_special_tokens
     )
-    texts = get_texts(data_path)
+    texts = get_texts(data_path, max_lines=max_lines)
     tokenizer.train_from_iterator(texts, trainer=trainer)
     tokenizer.decoder = decoders.ByteLevel()
     tokenizer.add_special_tokens(special_tokens_list)
@@ -151,14 +153,12 @@ def eval_tokenizer(tokenizer_dir):
     print('-'*100)
     print('Compression ratio test (Chars/Tokens):')
     test_texts = [
-        # Chinese samples (about 200 characters)
-        "人工智能是计算机科学的一个分支，它企图了解智能的实质，并生产出一种新的能以人类智能相似的方式做出反应的智能机器，该领域的研究包括机器人、语言识别、图像识别、自然语言处理和专家系统等。人工智能从诞生以来，理论和技术日益成熟，应用领域也不断扩大，可以设想，未来人工智能带来的科技产品，将会是人类智慧的“容器”。人工智能可以对人的意识、思维的信息过程的模拟。人工智能不是人的智能，但能像人那样思考、也可能超过人的智能。",
-        "星际航行是指在星系内甚至星系间的空间中进行的航行。由于宇宙空间极其广阔，传统的化学火箭动力在恒星间航行时显得力不从心。科学家们提出了多种方案，包括离子推进器、核热火箭、甚至是利用反物质作为能源的设想。此外，曲率驱动和虫洞旅行等科幻概念也在理论物理研究中被反复探讨。尽管目前人类的足迹仅限于月球，但随着核聚变技术和材料科学的突破，前往火星乃至更遥远的太阳系边缘将成为可能。",
-        # English samples (about 200 words/characters)
+        # English samples
         "Large language models (LLMs) are a type of artificial intelligence (AI) trained on vast amounts of text data to understand and generate human-like language. These models use deep learning techniques, specifically transformers, to process and predict the next word in a sequence. LLMs like GPT-4, Llama, and Claude have demonstrated remarkable capabilities in coding, translation, and creative writing. However, they also face challenges such as hallucinations, where the model generates factually incorrect information, and the need for significant computational resources.",
         "The development of sustainable energy is crucial for the future of our planet. As climate change continues to impact global weather patterns, transitioning from fossil fuels to renewable sources like solar, wind, and hydroelectric power has become an urgent priority. Innovations in battery storage technology and smart grid management are essential to ensure a reliable energy supply. International cooperation and policy frameworks are also necessary to drive the global shift towards a greener economy and reduce carbon emissions.",
-        # Mixed-language sample
-        "Python 是一种高级编程语言，以其简洁的语法和强大的生态系统而闻名。It is widely used in data science, machine learning, and web development. 开发者可以利用 NumPy, Pandas, and PyTorch 等库快速构建复杂的应用。学习 Python 的过程非常愉快，因为它的代码读起来就像英语一样。Whether you are a beginner or an expert, Python offers something for everyone.",
+        "def fibonacci(n):\n    \"\"\"Return the first n Fibonacci numbers.\"\"\"\n    a, b = 0, 1\n    result = []\n    for _ in range(n):\n        result.append(a)\n        a, b = b, a + b\n    return result\n\nprint(fibonacci(10))  # [0, 1, 1, 2, 3, 5, 8, 13, 21, 34]",
+        # Chinese sample (for comparison with the original Chinese tokenizer)
+        "人工智能是计算机科学的一个分支，它企图了解智能的实质，并生产出一种新的能以人类智能相似的方式做出反应的智能机器，该领域的研究包括机器人、语言识别、图像识别、自然语言处理和专家系统等。人工智能从诞生以来，理论和技术日益成熟，应用领域也不断扩大，可以设想，未来人工智能带来的科技产品，将会是人类智慧的“容器”。人工智能可以对人的意识、思维的信息过程的模拟。人工智能不是人的智能，但能像人那样思考、也可能超过人的智能。",
     ]
     
     total_compression = 0
@@ -185,5 +185,11 @@ def eval_tokenizer(tokenizer_dir):
             token_cache = []
 
 if __name__ == '__main__':
-    train_tokenizer(DATA_PATH, TOKENIZER_DIR, VOCAB_SIZE)
-    eval_tokenizer(TOKENIZER_DIR)
+    parser = argparse.ArgumentParser(description="Train the MiniMind BPE tokenizer")
+    parser.add_argument('--data_path', default=DATA_PATH, type=str, help="jsonl file with {\"text\"} or {\"conversations\"} lines")
+    parser.add_argument('--tokenizer_dir', default=TOKENIZER_DIR, type=str, help="Output directory")
+    parser.add_argument('--vocab_size', default=VOCAB_SIZE, type=int, help="Vocabulary size (must match the model's vocab_size)")
+    parser.add_argument('--max_lines', default=MAX_LINES, type=int, help="Read only the first N lines (0 = all)")
+    args = parser.parse_args()
+    train_tokenizer(args.data_path, args.tokenizer_dir, args.vocab_size, max_lines=args.max_lines)
+    eval_tokenizer(args.tokenizer_dir)
