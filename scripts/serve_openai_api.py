@@ -26,7 +26,7 @@ app = FastAPI()
 
 
 def init_model(args):
-    tokenizer = AutoTokenizer.from_pretrained(args.load_from)
+    tokenizer = AutoTokenizer.from_pretrained(args.tokenizer_path or args.load_from)
     if os.path.basename(os.path.normpath(args.load_from)) == 'model':
         moe_suffix = '_moe' if args.use_moe else ''
         ckp = os.path.join('..', args.save_dir, f'{args.weight}_{args.hidden_size}{moe_suffix}.pth')
@@ -261,6 +261,7 @@ def chat_completions(request: ChatRequest):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Server for MiniMind")
     parser.add_argument('--load_from', default='../model', type=str, help="Model load path (model = native torch weights, other paths = transformers format)")
+    parser.add_argument('--tokenizer_path', default='', type=str, help="Tokenizer directory (default: same as --load_from; use model/tokenizer_zh for the original Chinese .pth weights)")
     parser.add_argument('--save_dir', default='out', type=str, help="Model weights directory")
     parser.add_argument('--weight', default='full_sft', type=str, help="Weight name prefix (pretrain, full_sft, dpo, reason, ppo_actor, grpo, spo)")
     parser.add_argument('--lora_weight', default='None', type=str, help="LoRA weight name (None = do not use; options: lora_identity, lora_medical)")

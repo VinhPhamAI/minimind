@@ -88,10 +88,11 @@ if __name__ == "__main__":
     parser.add_argument("--save_interval", type=int, default=1000, help="Model saving interval")
     parser.add_argument('--hidden_size', default=768, type=int, help="Hidden layer dimension")
     parser.add_argument('--num_hidden_layers', default=8, type=int, help="Number of hidden layers")
-    parser.add_argument('--max_seq_len', default=340, type=int, help="Maximum truncation length for training (for Chinese, 1 token ≈ 1.5~1.7 characters)")
+    parser.add_argument('--max_seq_len', default=340, type=int, help="Maximum truncation length for training (with the default English tokenizer, 1 token ≈ 3.75 characters)")
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="Whether to use the MoE architecture (0=no, 1=yes)")
     parser.add_argument('--seed', default=42, type=int, help="Random seed (under DDP each rank uses seed+rank, each epoch uses seed+epoch)")
-    parser.add_argument("--data_path", type=str, default="../dataset/pretrain_t2t_mini.jsonl", help="Pretraining data path")
+    parser.add_argument("--data_path", type=str, default="../dataset/pretrain_en_mini.jsonl", help="Pretraining data path")
+    parser.add_argument("--tokenizer_path", type=str, default="../model", help="Tokenizer directory (use ../model/tokenizer_zh for the original Chinese data and weights)")
     parser.add_argument('--from_weight', default='none', type=str, help="Which weights to start training from; none = train from scratch")
     parser.add_argument('--from_resume', default=0, type=int, choices=[0, 1], help="Whether to auto-detect checkpoints and resume training (0=no, 1=yes)")
     parser.add_argument("--use_wandb", action="store_true", help="Whether to use wandb")
@@ -125,7 +126,7 @@ if __name__ == "__main__":
         wandb.init(project=args.wandb_project, name=wandb_run_name, id=wandb_id, resume=resume)
     
     # ========== 5. Define model, data and optimizer ==========
-    model, tokenizer = init_model(lm_config, args.from_weight, device=args.device)
+    model, tokenizer = init_model(lm_config, args.from_weight, tokenizer_path=args.tokenizer_path, device=args.device)
     train_ds = PretrainDataset(args.data_path, tokenizer, max_length=args.max_seq_len)
     train_sampler = DistributedSampler(train_ds) if dist.is_initialized() else None
     scaler = torch.cuda.amp.GradScaler(enabled=(args.dtype == 'float16'))

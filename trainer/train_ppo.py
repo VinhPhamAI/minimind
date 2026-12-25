@@ -317,7 +317,8 @@ if __name__ == "__main__":
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="Whether to use the MoE architecture (0=no, 1=yes)")
     parser.add_argument('--max_seq_len', default=768, type=int, help="Maximum prompt length")
     parser.add_argument("--max_gen_len", type=int, default=1024, help="Maximum generation length")
-    parser.add_argument("--data_path", type=str, default="../dataset/rlaif.jsonl", help="RLAIF data path")
+    parser.add_argument("--data_path", type=str, default="../dataset/rlaif_en.jsonl", help="RLAIF data path")
+    parser.add_argument("--tokenizer_path", type=str, default="../model", help="Tokenizer directory (use ../model/tokenizer_zh for the original Chinese data and weights)")
     parser.add_argument("--clip_epsilon", type=float, default=0.2, help="PPO clipping parameter")
     parser.add_argument("--vf_coef", type=float, default=0.5, help="Value function coefficient")
     parser.add_argument("--kl_coef", type=float, default=0.02, help="KL divergence penalty coefficient")
@@ -371,9 +372,9 @@ if __name__ == "__main__":
     # ========== 5. Initialize model and data ==========
     base_weight = args.from_weight
     # Actor model
-    actor_model, tokenizer = init_model(lm_config, base_weight, device=args.device)
+    actor_model, tokenizer = init_model(lm_config, base_weight, tokenizer_path=args.tokenizer_path, device=args.device)
     tokenizer.truncation_side = "left"  # Same as GRPO: when too long, keep the most recent question and the assistant generation prefix
-    ref_model, _ = init_model(lm_config, base_weight, device=args.device)
+    ref_model, _ = init_model(lm_config, base_weight, tokenizer_path=args.tokenizer_path, device=args.device)
     ref_model = ref_model.eval().requires_grad_(False)
     moe_suffix = '_moe' if lm_config.use_moe else ''
     ckp = f'{args.save_dir}/{base_weight}_{lm_config.hidden_size}{moe_suffix}.pth'

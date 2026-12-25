@@ -32,26 +32,26 @@ warnings.filterwarnings('ignore')
 
 # ======== Tool definitions ========
 TOOLS = [
-    {"type": "function", "function": {"name": "calculate_math", "description": "计算数学表达式", "parameters": {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]}}},
-    {"type": "function", "function": {"name": "unit_converter", "description": "单位换算", "parameters": {"type": "object", "properties": {"value": {"type": "number"}, "from_unit": {"type": "string"}, "to_unit": {"type": "string"}}, "required": ["value", "from_unit", "to_unit"]}}},
-    {"type": "function", "function": {"name": "get_current_weather", "description": "获取天气", "parameters": {"type": "object", "properties": {"location": {"type": "string"}}, "required": ["location"]}}},
-    {"type": "function", "function": {"name": "get_current_time", "description": "获取时间", "parameters": {"type": "object", "properties": {"timezone": {"type": "string", "default": "Asia/Shanghai"}}, "required": []}}},
-    {"type": "function", "function": {"name": "get_exchange_rate", "description": "查询汇率", "parameters": {"type": "object", "properties": {"from_currency": {"type": "string"}, "to_currency": {"type": "string"}}, "required": ["from_currency", "to_currency"]}}},
-    {"type": "function", "function": {"name": "translate_text", "description": "翻译文本", "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "target_language": {"type": "string"}}, "required": ["text", "target_language"]}}},
+    {"type": "function", "function": {"name": "calculate_math", "description": "Evaluate a math expression", "parameters": {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]}}},
+    {"type": "function", "function": {"name": "unit_converter", "description": "Convert between units", "parameters": {"type": "object", "properties": {"value": {"type": "number"}, "from_unit": {"type": "string"}, "to_unit": {"type": "string"}}, "required": ["value", "from_unit", "to_unit"]}}},
+    {"type": "function", "function": {"name": "get_current_weather", "description": "Get the current weather", "parameters": {"type": "object", "properties": {"location": {"type": "string"}}, "required": ["location"]}}},
+    {"type": "function", "function": {"name": "get_current_time", "description": "Get the current time", "parameters": {"type": "object", "properties": {"timezone": {"type": "string", "default": "Asia/Shanghai"}}, "required": []}}},
+    {"type": "function", "function": {"name": "get_exchange_rate", "description": "Look up an exchange rate", "parameters": {"type": "object", "properties": {"from_currency": {"type": "string"}, "to_currency": {"type": "string"}}, "required": ["from_currency", "to_currency"]}}},
+    {"type": "function", "function": {"name": "translate_text", "description": "Translate text", "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "target_language": {"type": "string"}}, "required": ["text", "target_language"]}}},
 ]
 
 # ======== Mock data ========
-WEATHER_DATA = {"北京": ("28°C", "晴"), "上海": ("15°C", "多云"), "广州": ("32°C", "闷热"), "深圳": ("30°C", "晴"), "杭州": ("22°C", "阴"), "成都": ("18°C", "小雨"), "武汉": ("25°C", "多云"), "南京": ("20°C", "晴"), "西安": ("16°C", "大风"), "重庆": ("26°C", "阴"), "Tokyo": ("12°C", "晴"), "New York": ("8°C", "多云"), "London": ("5°C", "小雨"), "Paris": ("10°C", "阴"), "Sydney": ("25°C", "晴朗")}
+WEATHER_DATA = {"Beijing": ("28°C", "Sunny"), "Shanghai": ("15°C", "Cloudy"), "Guangzhou": ("32°C", "Hot and humid"), "Shenzhen": ("30°C", "Sunny"), "Hangzhou": ("22°C", "Overcast"), "Chengdu": ("18°C", "Light rain"), "Wuhan": ("25°C", "Cloudy"), "Nanjing": ("20°C", "Sunny"), "Xi'an": ("16°C", "Windy"), "Chongqing": ("26°C", "Overcast"), "Tokyo": ("12°C", "Sunny"), "New York": ("8°C", "Cloudy"), "London": ("5°C", "Light rain"), "Paris": ("10°C", "Overcast"), "Sydney": ("25°C", "Clear")}
 TIME_DATA = {"Asia/Shanghai": "2025-03-07 14:30:00", "America/New_York": "2025-03-07 01:30:00", "Europe/London": "2025-03-07 06:30:00", "Asia/Tokyo": "2025-03-07 15:30:00", "Europe/Paris": "2025-03-07 07:30:00", "Australia/Sydney": "2025-03-07 17:30:00"}
 EXCHANGE_DATA = {("USD", "CNY"): 7.21, ("EUR", "CNY"): 7.85, ("GBP", "CNY"): 9.12, ("JPY", "CNY"): 0.048, ("USD", "EUR"): 0.92, ("USD", "GBP"): 0.79, ("CNY", "JPY"): 20.83, ("AUD", "CNY"): 4.72}
-TRANSLATE_DATA = {("你好世界", "english"): "Hello World", ("Good morning", "chinese"): "早上好", ("今天天气真好", "english"): "The weather is nice today", ("I love programming", "chinese"): "我喜欢编程", ("机器学习很有趣", "english"): "Machine learning is interesting", ("Happy birthday", "chinese"): "生日快乐"}
+TRANSLATE_DATA = {("Hello World", "french"): "Bonjour le monde", ("Good morning", "spanish"): "Buenos días", ("The weather is nice today", "french"): "Il fait beau aujourd'hui", ("I love programming", "spanish"): "Me encanta programar", ("Machine learning is interesting", "german"): "Maschinelles Lernen ist interessant", ("Happy birthday", "french"): "Joyeux anniversaire"}
 UNIT_DATA = {"km_miles": 0.621371, "miles_km": 1.60934, "kg_pounds": 2.20462, "pounds_kg": 0.453592, "meters_feet": 3.28084, "feet_meters": 0.3048, "celsius_fahrenheit": 1.8, "fahrenheit_celsius": 0.5556}
 
 # ======== Mock execution ========
 MOCK_RESULTS = {
     "calculate_math": lambda args: {"result": str(safe_math_eval(args.get("expression", "0")))},
     "unit_converter": lambda args: {"result": round(float(args.get("value", 0)) * UNIT_DATA.get(f"{args.get('from_unit', '').lower()}_{args.get('to_unit', '').lower()}", 1), 4)},
-    "get_current_weather": lambda args: (lambda w: {"city": args.get("location"), "temperature": w[0], "humidity": "65%", "condition": w[1]})(WEATHER_DATA.get(args.get("location"), ("22°C", "晴"))),
+    "get_current_weather": lambda args: (lambda w: {"city": args.get("location"), "temperature": w[0], "humidity": "65%", "condition": w[1]})(WEATHER_DATA.get(args.get("location"), ("22°C", "Sunny"))),
     "get_current_time": lambda args: {"datetime": TIME_DATA.get(args.get("timezone", "Asia/Shanghai"), "2025-03-07 14:30:00"), "timezone": args.get("timezone", "Asia/Shanghai")},
     "get_exchange_rate": lambda args: {"from": args.get("from_currency"), "to": args.get("to_currency"), "rate": EXCHANGE_DATA.get((args.get("from_currency"), args.get("to_currency")), 1.0)},
     "translate_text": lambda args: {"translated_text": TRANSLATE_DATA.get((args.get("text"), args.get("target_language")), args.get("text", ""))},
@@ -84,13 +84,13 @@ def parse_tool_calls(text):
 
 def execute_tool(name, args, valid_names=None):
     fn = MOCK_RESULTS.get(name)
-    if not fn: return {"error": f"未知工具: {name}"}
-    if valid_names is not None and name not in valid_names: return {"error": f"当前样本未提供工具: {name}"}
-    if not CHECK_ARGS[name](args): return {"error": f"工具参数无效: {name}"}
+    if not fn: return {"error": f"Unknown tool: {name}"}
+    if valid_names is not None and name not in valid_names: return {"error": f"Tool not provided for this sample: {name}"}
+    if not CHECK_ARGS[name](args): return {"error": f"Invalid tool arguments: {name}"}
     try:
         return fn(args)
     except Exception as e:
-        return {"error": f"工具执行失败: {str(e)[:80]}"}
+        return {"error": f"Tool execution failed: {str(e)[:80]}"}
 
 # ======== Multi-turn rollout ========
 def rollout_single(rollout_engine, tokenizer, messages, tools, max_turns=3, max_new_tokens=256, open_thinking=False, device="cuda"):
@@ -382,7 +382,8 @@ if __name__ == "__main__":
     parser.add_argument('--max_seq_len', default=1024, type=int, help="Maximum sequence length")
     parser.add_argument("--max_gen_len", type=int, default=768, help="Maximum generation length per turn")
     parser.add_argument("--max_total_len", type=int, default=2500, help="Upper bound on the final total length on the training side")
-    parser.add_argument("--data_path", type=str, default="../dataset/agent_rl.jsonl", help="Training data path")
+    parser.add_argument("--data_path", type=str, default="../dataset/agent_rl_math_en.jsonl", help="Training data path")
+    parser.add_argument("--tokenizer_path", type=str, default="../model", help="Tokenizer directory (use ../model/tokenizer_zh for the original Chinese data and weights)")
     parser.add_argument("--num_generations", type=int, default=4, help="Number of generations per prompt")
     parser.add_argument("--beta", type=float, default=0.1, help="KL divergence penalty coefficient")
     parser.add_argument("--loss_type", type=str, default="cispo", choices=["grpo", "cispo"], help="Loss type")
@@ -424,9 +425,9 @@ if __name__ == "__main__":
         resume = 'must' if wandb_id else None
         wandb.init(project=args.wandb_project, name=f"Agent-RL-E{args.epochs}-B{args.batch_size}-LR{args.learning_rate}", id=wandb_id, resume=resume)
 
-    model, tokenizer = init_model(lm_config, args.from_weight, device=args.device)
+    model, tokenizer = init_model(lm_config, args.from_weight, tokenizer_path=args.tokenizer_path, device=args.device)
 
-    ref_model, _ = init_model(lm_config, args.from_weight, device=args.device)
+    ref_model, _ = init_model(lm_config, args.from_weight, tokenizer_path=args.tokenizer_path, device=args.device)
     ref_model = ref_model.eval().requires_grad_(False)
 
     reward_model = LMForRewardModel(args.reward_model_path, device=args.device, dtype=torch.float16)

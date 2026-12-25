@@ -152,8 +152,9 @@ if __name__ == "__main__":
     parser.add_argument("--grad_clip", type=float, default=1.0, help="Gradient clipping threshold")
     parser.add_argument("--log_interval", type=int, default=100, help="Logging interval")
     parser.add_argument("--save_interval", type=int, default=100, help="Model saving interval")
-    parser.add_argument("--max_seq_len", type=int, default=340, help="Maximum truncation length for training (for Chinese, 1 token ≈ 1.5~1.7 characters)")
-    parser.add_argument("--data_path", type=str, default="../dataset/sft_t2t_mini.jsonl", help="Training data path")
+    parser.add_argument("--max_seq_len", type=int, default=340, help="Maximum truncation length for training (with the default English tokenizer, 1 token ≈ 3.75 characters)")
+    parser.add_argument("--data_path", type=str, default="../dataset/sft_en_mini.jsonl", help="Training data path")
+    parser.add_argument("--tokenizer_path", type=str, default="../model", help="Tokenizer directory (use ../model/tokenizer_zh for the original Chinese data and weights)")
     parser.add_argument('--student_hidden_size', default=768, type=int, help="Student model hidden dimension")
     parser.add_argument('--student_num_layers', default=8, type=int, help="Student model number of hidden layers")
     parser.add_argument('--teacher_hidden_size', default=768, type=int, help="Teacher model hidden dimension")
@@ -197,9 +198,9 @@ if __name__ == "__main__":
         wandb.init(project=args.wandb_project, name=wandb_run_name, id=wandb_id, resume=resume)
     
     # ========== 5. Define student and teacher models ==========
-    model, tokenizer = init_model(lm_config_student, args.from_student_weight, device=args.device)
+    model, tokenizer = init_model(lm_config_student, args.from_student_weight, tokenizer_path=args.tokenizer_path, device=args.device)
     Logger(f'Student model total params: {sum(p.numel() for p in model.parameters()) / 1e6:.3f} M')
-    teacher_model, _ = init_model(lm_config_teacher, args.from_teacher_weight, device=args.device)
+    teacher_model, _ = init_model(lm_config_teacher, args.from_teacher_weight, tokenizer_path=args.tokenizer_path, device=args.device)
     teacher_model.eval()
     teacher_model.requires_grad_(False)
     Logger(f'Teacher model total params: {sum(p.numel() for p in teacher_model.parameters()) / 1e6:.3f} M')

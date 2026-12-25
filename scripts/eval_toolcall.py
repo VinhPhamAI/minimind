@@ -55,7 +55,7 @@ TEST_CASES = [
 
 
 def init_model(args):
-    tokenizer = AutoTokenizer.from_pretrained(args.load_from)
+    tokenizer = AutoTokenizer.from_pretrained(args.tokenizer_path or args.load_from)
     if os.path.basename(os.path.normpath(args.load_from)) == 'model':
         model = MiniMindForCausalLM(MiniMindConfig(hidden_size=args.hidden_size, num_hidden_layers=args.num_hidden_layers, use_moe=bool(args.use_moe)))
         moe_suffix = '_moe' if args.use_moe else ''
@@ -206,6 +206,7 @@ def main():
     parser = argparse.ArgumentParser(description="MiniMind ToolCall evaluation")
     parser.add_argument('--backend', default='local', choices=['local', 'api'], type=str, help="Inference backend (local = local model, api = OpenAI-compatible API)")
     parser.add_argument('--load_from', default='../model', type=str, help="Model load path (model = native torch weights, other paths = transformers format)")
+    parser.add_argument('--tokenizer_path', default='', type=str, help="Tokenizer directory (default: same as --load_from; use model/tokenizer_zh for the original Chinese .pth weights)")
     parser.add_argument('--save_dir', default='../out', type=str, help="Model weights directory")
     parser.add_argument('--weight', default='full_sft', type=str, help="Weight name prefix (pretrain, full_sft, rlhf, reason, ppo_actor, grpo, spo)")
     parser.add_argument('--hidden_size', default=768, type=int, help="Hidden layer dimension")

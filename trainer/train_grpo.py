@@ -209,7 +209,8 @@ if __name__ == "__main__":
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="Whether to use the MoE architecture (0=no, 1=yes)")
     parser.add_argument('--max_seq_len', default=768, type=int, help="Maximum prompt length")
     parser.add_argument("--max_gen_len", type=int, default=1024, help="Maximum generation length")
-    parser.add_argument("--data_path", type=str, default="../dataset/rlaif.jsonl", help="RLAIF data path")
+    parser.add_argument("--data_path", type=str, default="../dataset/rlaif_en.jsonl", help="RLAIF data path")
+    parser.add_argument("--tokenizer_path", type=str, default="../model", help="Tokenizer directory (use ../model/tokenizer_zh for the original Chinese data and weights)")
     parser.add_argument("--num_generations", type=int, default=6, help="Number of samples generated per prompt")
     parser.add_argument("--beta", type=float, default=0.1, help="KL penalty coefficient")
     parser.add_argument("--loss_type", type=str, default="cispo", choices=["grpo", "cispo"], help="Loss type")
@@ -259,9 +260,9 @@ if __name__ == "__main__":
     # ========== 5. Initialize model and data ==========
     base_weight = args.from_weight
     # Policy model
-    model, tokenizer = init_model(lm_config, base_weight, device=args.device)
+    model, tokenizer = init_model(lm_config, base_weight, tokenizer_path=args.tokenizer_path, device=args.device)
     # Reference model
-    ref_model, _ = init_model(lm_config, base_weight, device=args.device)
+    ref_model, _ = init_model(lm_config, base_weight, tokenizer_path=args.tokenizer_path, device=args.device)
     ref_model = ref_model.eval().requires_grad_(False)
     # Reward model
     reward_model = LMForRewardModel(args.reward_model_path, device=args.device, dtype=torch.float16)
