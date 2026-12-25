@@ -144,7 +144,17 @@ At the same time, third-party LLM frameworks and toolkits such as `transformers`
 #### 📝 Changelog
 
 <details> 
-<summary> <b>🔥 2026-04-01</b> </summary>
+<summary> <b>🔥 2026-12-25</b> </summary>
+
+- Default training data switched to English: `scripts/prepare_data.py` builds `pretrain_en`, `sft_en`, `dpo_en`, `rlaif_en` and `agent_rl_math_en` from FineWeb-Edu, Cosmopedia v2, SmolTalk, SmolTalk2, UltraChat 200k, Tulu 3, ToolACE, UltraFeedback and GSM8K
+- New default English tokenizer in `./model` (same vocabulary size, special tokens and chat template); the original Chinese tokenizer moved to `./model/tokenizer_zh`
+- Training and inference scripts accept `--tokenizer_path`, so the original Chinese data and released weights still work
+- Training-time prompts (system prompts, reward-model prompt, agent tool mocks) are now in English
+
+</details>
+
+<details> 
+<summary> <b>2026-04-01</b> </summary>
 
  - Released `minimind-3` / `minimind-3-moe`: comprehensive updates to structure, Tokenizer, training pipeline, inference interface, and default configuration
 - Main branch structure aligned with `Qwen3 / Qwen3-MoE` ecosystem: Dense approximately `64M`, MoE approximately `198M-A64M`, and removed shared expert design
@@ -265,6 +275,8 @@ cd minimind && pip install -r requirements.txt -i https://mirrors.aliyun.com/pyp
 
 ### 1' Download Model
 
+> The released `minimind-3` models were trained on the original, mostly Chinese `minimind_dataset`, so they usually answer in Chinese. Models trained with the default English pipeline are not released yet.
+
 In the project root directory:
 ```bash
 # Method 1
@@ -280,6 +292,8 @@ git clone https://huggingface.co/jingyaogong/minimind-3
 python eval_llm.py --load_from ./minimind-3
 # Method 2: Based on PyTorch model (ensure corresponding weights are in the ./out directory)
 python eval_llm.py --load_from ./model --weight full_sft
+# Method 3: released PyTorch weights, which were trained with the original Chinese tokenizer
+python eval_llm.py --load_from ./model --tokenizer_path ./model/tokenizer_zh --weight full_sft
 ```
 
 ### 3' (Optional) WebUI
@@ -315,12 +329,30 @@ If you need to install or switch PyTorch versions, refer to [torch_stable](https
 
 </details>
 
-### 1' Download Data
+### 1' Prepare Data
 
-Download the required data files from the [dataset download link](https://www.modelscope.cn/datasets/gongjy/minimind_dataset/files) provided below, and place them in the `./dataset` directory
+The main branch now trains on **English** data by default. There are two options:
 
-> Currently, by default, you only need to download `pretrain_t2t_mini.jsonl` and `sft_t2t_mini.jsonl` to quickly reproduce the `MiniMind Zero` dialogue model.
-For other use cases, several data combinations are provided below and can be selected according to your task objectives and GPU resources.
+**Option A (default): build the English dataset** from public Hugging Face datasets (FineWeb-Edu, Cosmopedia v2, SmolTalk, UltraChat, Tulu 3, ToolACE, UltraFeedback, GSM8K; see [Data Sources & Licenses](#data-sources--licenses)):
+
+```bash
+# Mini version (~0.25B pretraining tokens), enough to train a MiniMind Zero model
+python scripts/prepare_data.py --size mini
+# Full version (~2B pretraining tokens)
+python scripts/prepare_data.py --size full
+# Only some stages, e.g. pretraining + SFT
+python scripts/prepare_data.py --size mini --stages pretrain,sft
+```
+
+The script streams only the samples it needs and writes `*_en*.jsonl` files into `./dataset`. The training scripts use these files and the English tokenizer in `./model` by default.
+
+**Option B: use the original Chinese dataset.** Download the files from the [dataset download link](https://www.modelscope.cn/datasets/gongjy/minimind_dataset/files) into `./dataset`, and pass the original Chinese tokenizer and data path to every training script, for example:
+
+```bash
+cd trainer && python train_pretrain.py --tokenizer_path ../model/tokenizer_zh --data_path ../dataset/pretrain_t2t_mini.jsonl
+```
+
+> With option B, you only need `pretrain_t2t_mini.jsonl` and `sft_t2t_mini.jsonl` to quickly reproduce the `MiniMind Zero` dialogue model. The released `minimind-3` weights were trained this way.
 
 ### 2' Start Training
 
@@ -400,6 +432,17 @@ After June `2025`, domestic network environments in China typically cannot direc
 A tokenizer can be roughly understood as a "dictionary" used by LLMs, responsible for mapping natural language to token ids and decoding token ids back to text; the project also provides `train_tokenizer.py` as a vocabulary training example. It is not recommended to retrain the tokenizer, because once the vocabulary and segmentation rules change, model weights, data formats, inference interfaces, and community ecosystem compatibility will all be affected, and the resulting model will also be harder to share. Meanwhile, the tokenizer also affects metrics like PPL that are calculated per token, so when comparing across tokenizers, BPB (Bits Per Byte) is often a more comparable metric. See [this article](https://skeptric.com/perplexity/).
 For small models like MiniMind, vocabulary size also directly affects the parameter proportion of the embedding and output layers, so keeping the vocabulary compact is usually a more appropriate trade-off.
 
+The repository ships two tokenizers with the same vocabulary size (`6400`), the same 36 special tokens and the same chat template, so the model configuration is identical for both:
+
+| Tokenizer | Path | Trained on | English chars/token* | Used for |
+|---|---|---|---|---|
+| English (default) | `./model` | 100K chunks of FineWeb-Edu + Cosmopedia v2, with `trainer/train_tokenizer.py` | ≈ 3.75 | The English training pipeline (default) |
+| Original Chinese | `./model/tokenizer_zh` | The original MiniMind corpus (mostly Chinese) | ≈ 2.97 | The original Chinese data and the released `minimind-3` `.pth` weights |
+
+\* Measured on held-out English pretraining text; higher means more text fits into the same `max_seq_len`.
+
+> Weights trained with one tokenizer cannot be used with the other. Pass `--tokenizer_path ../model/tokenizer_zh` to the training scripts (or `--tokenizer_path model/tokenizer_zh` to `eval_llm.py`) when working with the original Chinese data or `.pth` weights. Transformers-format model folders already contain their own tokenizer.
+
 <details>
 <summary>Tokenizer Introduction</summary>
 
@@ -422,7 +465,79 @@ In practice, this tokenizer has not noticeably caused rare-word decoding failure
 
 </details>
 
-## Ⅱ Pretrain Data
+## Ⅱ English Training Data (Default)
+
+The default training data is built by [`scripts/prepare_data.py`](./scripts/prepare_data.py) from public Hugging Face datasets. The script reads every source in streaming mode, converts it into the formats described below, and writes files with an `_en` suffix into `./dataset`, so they never overwrite the original Chinese files.
+
+```bash
+python scripts/prepare_data.py --size mini                 # mini version of every stage
+python scripts/prepare_data.py --size full                 # full version
+python scripts/prepare_data.py --size mini --limit 300     # quick smoke test, a few hundred samples per source
+```
+
+| Stage | File | Sources | Processing |
+|---|---|---|---|
+| Pretrain | `pretrain_en_mini.jsonl` (~0.27B tokens), `pretrain_en.jsonl` (~2.1B tokens) | [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) `sample-10BT` (70%) + [Cosmopedia v2](https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus) (30%) | Documents are split at paragraph boundaries into chunks of ~2800 characters (mini, for `max_seq_len≈768`) or ~1400 characters (full, for `max_seq_len≈380`); non-English and duplicate documents are dropped |
+| SFT | `sft_en_mini.jsonl`, `sft_en.jsonl` | [SmolTalk](https://huggingface.co/datasets/HuggingFaceTB/smoltalk) (without `apigen-80k`), [UltraChat 200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k), [Tulu 3 SFT mixture](https://huggingface.co/datasets/allenai/tulu-3-sft-mixture) (English only), [ToolACE](https://huggingface.co/datasets/Team-ACE/ToolACE), [SmolTalk2](https://huggingface.co/datasets/HuggingFaceTB/smoltalk2) reasoning subsets, 200 MiniMind identity samples | Conversations are measured with the English tokenizer and cut at the last assistant turn that fits in 768 tokens (`--max_seq_len`), so no answer is cut in half; `<think>` blocks are moved into `reasoning_content` (thinking longer than 1500 characters is dropped); ToolACE function lists and Python-style calls are converted into `tools` / `tool_calls`. Mini caps SmolTalk / UltraChat / Tulu 3 at 160K / 80K / 100K samples; full keeps everything that passes the filters |
+| DPO | `dpo_en.jsonl` | [UltraFeedback binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) `train_prefs` | `chosen` / `rejected` kept as is; pairs longer than 3600 characters are dropped |
+| RLAIF (PPO / GRPO) | `rlaif_en.jsonl` | UltraFeedback `train_gen` prompts | Deduplicated prompts of 10–1500 characters with an empty assistant turn |
+| Agentic RL | `agent_rl_math_en.jsonl` | [GSM8K](https://huggingface.co/datasets/openai/gsm8k) `main/train` | Each problem gets the `calculate_math` tool and `gt` = the final numeric answer |
+
+The SFT, DPO, RLAIF and agent files use exactly the same formats as the original data described in the next section, so the training code is unchanged. A ToolACE sample, for example, becomes:
+
+```jsonl
+{
+  "conversations": [
+    {"role": "system", "content": "You are a helpful assistant that can call tools when needed.", "tools": "[{\"type\": \"function\", \"function\": {\"name\": \"Quotes by Keywords\", ...}}]"},
+    {"role": "user", "content": "Could you please find me some quotes about \"inspiration\"?"},
+    {"role": "assistant", "content": "", "tool_calls": "[{\"name\": \"Quotes by Keywords\", \"arguments\": {\"word\": \"inspiration\"}}]"},
+    {"role": "tool", "content": "[{\"name\": \"Quotes by Keywords\", \"results\": {...}}]"},
+    {"role": "assistant", "content": "Here are some inspiration quotes for you: ..."}
+  ]
+}
+```
+
+Approximate sizes after building (they vary slightly with the filters):
+
+```bash
+./dataset/
+├── pretrain_en_mini.jsonl   (~1GB, ✨)
+├── pretrain_en.jsonl        (~8GB)
+├── sft_en_mini.jsonl        (~0.7GB, ✨)
+├── sft_en.jsonl             (~3GB)
+├── dpo_en.jsonl             (~0.1GB)
+├── rlaif_en.jsonl           (~30MB, ✨)
+└── agent_rl_math_en.jsonl   (~6MB)
+```
+
+Notes:
+
+* There is no English counterpart of the original general-purpose `agent_rl.jsonl`, so `train_agent.py` defaults to the GSM8K-based `agent_rl_math_en.jsonl`.
+* Many ToolACE conversations have long function lists, so only about a quarter of them fit in 768 tokens. Increase `--max_seq_len` in both `prepare_data.py` and `train_full_sft.py` if you want to keep more of them.
+* Reasoning data comes from short SmolTalk2 subsets (everyday conversations, system chats, multi-turn instruction following, tables). The reward thresholds for thinking length in the RL scripts (20–300 characters) were tuned on the original data and may need adjusting.
+* Training cost, sample outputs and benchmark results elsewhere in this README come from the released `minimind-3` models, which were trained on the original Chinese data; results for the English pipeline have not been published yet.
+
+### Data Sources & Licenses
+
+Please follow the license of each source when using or redistributing the generated files; ODC-By sources require attribution.
+
+| Dataset | License | Used for |
+|---|---|---|
+| [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) (HuggingFaceFW) | ODC-By 1.0 (and Common Crawl terms of use) | Pretrain, tokenizer |
+| [SmolLM-Corpus / Cosmopedia v2](https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus) (HuggingFaceTB) | ODC-By 1.0 | Pretrain, tokenizer |
+| [SmolTalk](https://huggingface.co/datasets/HuggingFaceTB/smoltalk) (HuggingFaceTB) | Apache 2.0 for the new subsets; the other subsets keep the licenses of their original datasets | SFT |
+| [SmolTalk2](https://huggingface.co/datasets/HuggingFaceTB/smoltalk2) (HuggingFaceTB) | Apache 2.0 for the new subsets used here | SFT (reasoning) |
+| [UltraChat 200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) (HuggingFaceH4) | MIT | SFT |
+| [Tulu 3 SFT mixture](https://huggingface.co/datasets/allenai/tulu-3-sft-mixture) (AllenAI) | ODC-By 1.0; individual subsets keep their own licenses | SFT |
+| [ToolACE](https://huggingface.co/datasets/Team-ACE/ToolACE) (Team-ACE) | Apache 2.0 | SFT (tool calling) |
+| [UltraFeedback binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) (HuggingFaceH4) | MIT | DPO, RLAIF prompts |
+| [GSM8K](https://huggingface.co/datasets/openai/gsm8k) (OpenAI) | MIT | Agentic RL (math) |
+
+## Ⅲ Original Chinese Data (minimind_dataset)
+
+> The rest of this section describes the original `minimind_dataset`, which is mostly Chinese. The released `minimind-3` weights were trained on it. To train on it, download the files below and pass `--tokenizer_path ../model/tokenizer_zh --data_path ../dataset/<file>` to the training scripts.
+
+### Pretrain Data
 
 The pretraining data for the current `MiniMind-3` main branch is `pretrain_t2t.jsonl` / `pretrain_t2t_mini.jsonl`.
 These two datasets have been organized into a unified `text -> next token prediction` training format, aiming to balance under limited compute:
@@ -447,7 +562,7 @@ The file format is as follows (example content translated into English; the actu
 {"text": "Transformers model contextual relationships through self-attention and are an important foundational architecture of modern large language models."}
 ```
 
-## Ⅲ SFT Data
+### SFT Data
 
 The SFT data for the current `MiniMind-3` main branch is `sft_t2t.jsonl` / `sft_t2t_mini.jsonl`. Compared with earlier `sft_512 / sft_1024 / sft_2048` schemes, the current version places more emphasis on:
 
@@ -485,7 +600,7 @@ All SFT files follow the same format, including dialogue and Tool Use data (exam
 }
 ```
 
-## Ⅳ RL Data
+### RL Data
 
 The RL data for the current `MiniMind` main branch is `dpo.jsonl`, sampled from [DPO-En-Zh-20k](https://huggingface.co/datasets/llamafactory/DPO-En-Zh-20k).
 
@@ -508,7 +623,7 @@ The `dpo.jsonl` data format is
 
 Besides this, other RL data maintains the same format as SFT data, typically filtered from SFT data by total length and dialogue turns, with the last `assistant` position left blank for continuation during the rollout stage.
 
-## Ⅴ MiniMind Training Dataset
+### Download
 
 > [!NOTE]
 > The core datasets needed for the current main branch training have been open-sourced, so you do not need to preprocess large-scale datasets yourself.
@@ -545,7 +660,7 @@ Place the downloaded dataset files in the `./dataset/` directory (✨ indicates 
 
 
 The training parameter `max_seq_len` currently refers to token length, not absolute character count.
-This project's tokenizer has approximately `1.5~1.7 characters/token` for Chinese text, and a compression ratio of `4~5 characters/token` for pure English, with fluctuations depending on data distribution.
+The original Chinese tokenizer (`model/tokenizer_zh`) has approximately `1.5~1.7 characters/token` for Chinese text and about `3 characters/token` for English; the default English tokenizer reaches about `3.75 characters/token` on English text. Both fluctuate depending on data distribution.
 The "maximum length" annotated in dataset names is in character count; a string of 100 characters can be roughly converted to approximately `100/1.5≈67` tokens.
 
 For example:
@@ -563,7 +678,7 @@ In practice, it is enough to balance compute efficiency and semantic completenes
 
 ![dataset](./images/dataset.jpg)
 
-> MiniMind main branch training data composition and recommended combination diagram
+> Training data composition and recommended combination of the original Chinese `minimind_dataset`. For the English pipeline, the same roles are played by `pretrain_en(_mini)`, `sft_en(_mini)`, `dpo_en`, `rlaif_en` and `agent_rl_math_en`.
 
 <details>
 <summary>Instructions & Recommended Training Schemes</summary>
@@ -641,6 +756,8 @@ For reference, GPT-3's parameter settings are as follows:
 # 📌 Experiments
 
 ## Ⅰ Training Cost
+
+> The numbers in this section were measured with the original Chinese data (`pretrain_t2t` / `sft_t2t`). The English mini data has a similar size (~0.27B pretraining tokens), but its training cost has not been measured yet.
 
 - **Time unit**: hours (h)
 - **Cost unit**: CNY (￥); `7￥ ≈ 1 USD`
@@ -1311,6 +1428,8 @@ Returning to the "**unified framework**", the table below summarizes how differe
 
 ## Ⅴ Open-Sourced Training Results 📦
 
+> All released weights below were trained on the original Chinese `minimind_dataset` with the tokenizer now stored in `./model/tokenizer_zh`.
+
 #### ① PyTorch Models ([ModelScope](https://www.modelscope.cn/models/gongjy/minimind-3-pytorch) | [HuggingFace](https://huggingface.co/jingyaogong/minimind-3-pytorch))
 
 > Note: Model weights are subject to actual releases. Not all training stages or experimental branches (such as DPO, PPO, GRPO, CISPO, Agent, LoRA, etc.) will be continuously maintained and separately published; some weights are only used for experimental verification or learning purposes. As data iterates or models are adjusted, the necessity of synchronizing all versions one by one is limited and would incur high maintenance and training costs.
@@ -1340,6 +1459,8 @@ Returning to the "**unified framework**", the table below summarizes how differe
 ---
 
 # 📌 Evaluation
+
+> All evaluations below use the released `minimind-3` models, which were trained on the original Chinese data. Results for the English pipeline will be added after training.
 
 ## Ⅰ RL Model Comparison
 
