@@ -150,6 +150,7 @@ At the same time, third-party LLM frameworks and toolkits such as `transformers`
 - New default English tokenizer in `./model` (same vocabulary size, special tokens and chat template); the original Chinese tokenizer moved to `./model/tokenizer_zh`
 - Training and inference scripts accept `--tokenizer_path`, so the original Chinese data and released weights still work
 - Training-time prompts (system prompts, reward-model prompt, agent tool mocks) are now in English
+- English SFT data allows conversations of up to 4096 tokens (thinking up to 4096 characters); SFT, distillation and LoRA now pad each batch only to its longest sample
 
 </details>
 
@@ -478,7 +479,7 @@ python scripts/prepare_data.py --size mini --limit 300     # quick smoke test, a
 | Stage | File | Sources | Processing |
 |---|---|---|---|
 | Pretrain | `pretrain_en_mini.jsonl` (~0.27B tokens), `pretrain_en.jsonl` (~2.1B tokens) | [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) `sample-10BT` (70%) + [Cosmopedia v2](https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus) (30%) | Documents are split at paragraph boundaries into chunks of ~2800 characters (mini, for `max_seq_len≈768`) or ~1400 characters (full, for `max_seq_len≈380`); non-English and duplicate documents are dropped |
-| SFT | `sft_en_mini.jsonl`, `sft_en.jsonl` | [SmolTalk](https://huggingface.co/datasets/HuggingFaceTB/smoltalk) (without `apigen-80k`), [UltraChat 200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k), [Tulu 3 SFT mixture](https://huggingface.co/datasets/allenai/tulu-3-sft-mixture) (English only), [ToolACE](https://huggingface.co/datasets/Team-ACE/ToolACE), [SmolTalk2](https://huggingface.co/datasets/HuggingFaceTB/smoltalk2) reasoning subsets, 200 MiniMind identity samples | Conversations are measured with the English tokenizer and cut at the last assistant turn that fits in 768 tokens (`--max_seq_len`), so no answer is cut in half; `<think>` blocks are moved into `reasoning_content` (thinking longer than 1500 characters is dropped); ToolACE function lists and Python-style calls are converted into `tools` / `tool_calls`. Mini caps SmolTalk / UltraChat / Tulu 3 at 160K / 80K / 100K samples; full keeps everything that passes the filters |
+| SFT | `sft_en_mini.jsonl`, `sft_en.jsonl` | [SmolTalk](https://huggingface.co/datasets/HuggingFaceTB/smoltalk) (without `apigen-80k`), [UltraChat 200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k), [Tulu 3 SFT mixture](https://huggingface.co/datasets/allenai/tulu-3-sft-mixture) (English only), [ToolACE](https://huggingface.co/datasets/Team-ACE/ToolACE), [SmolTalk2](https://huggingface.co/datasets/HuggingFaceTB/smoltalk2) reasoning subsets, 200 MiniMind identity samples | Conversations are measured with the English tokenizer and cut at the last assistant turn that fits in 4096 tokens (`--max_seq_len`), so no answer is cut in half; `<think>` blocks are moved into `reasoning_content` (thinking longer than 4096 characters is dropped); ToolACE function lists and Python-style calls are converted into `tools` / `tool_calls`. Mini caps SmolTalk / UltraChat / Tulu 3 at 160K / 80K / 100K samples; full keeps everything that passes the filters |
 | DPO | `dpo_en.jsonl` | [UltraFeedback binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) `train_prefs` | `chosen` / `rejected` kept as is; pairs longer than 3600 characters are dropped |
 | RLAIF (PPO / GRPO) | `rlaif_en.jsonl` | UltraFeedback `train_gen` prompts | Deduplicated prompts of 10–1500 characters with an empty assistant turn |
 | Agentic RL | `agent_rl_math_en.jsonl` | [GSM8K](https://huggingface.co/datasets/openai/gsm8k) `main/train` | Each problem gets the `calculate_math` tool and `gt` = the final numeric answer |
@@ -503,8 +504,8 @@ Approximate sizes after building (they vary slightly with the filters):
 ./dataset/
 ├── pretrain_en_mini.jsonl   (~1GB, ✨)
 ├── pretrain_en.jsonl        (~8GB)
-├── sft_en_mini.jsonl        (~0.7GB, ✨)
-├── sft_en.jsonl             (~3GB)
+├── sft_en_mini.jsonl        (~1.8GB, ✨)
+├── sft_en.jsonl             (~6GB)
 ├── dpo_en.jsonl             (~0.1GB)
 ├── rlaif_en.jsonl           (~30MB, ✨)
 └── agent_rl_math_en.jsonl   (~6MB)
@@ -513,7 +514,7 @@ Approximate sizes after building (they vary slightly with the filters):
 Notes:
 
 * There is no English counterpart of the original general-purpose `agent_rl.jsonl`, so `train_agent.py` defaults to the GSM8K-based `agent_rl_math_en.jsonl`.
-* Many ToolACE conversations have long function lists, so only about a quarter of them fit in 768 tokens. Increase `--max_seq_len` in both `prepare_data.py` and `train_full_sft.py` if you want to keep more of them.
+* SFT conversations may be up to 4096 tokens long, which keeps about 80% of the SmolTalk2 reasoning samples and about 90% of ToolACE (at 768 tokens and 1500 thinking characters only about 12% and 25% survive). `train_full_sft.py` therefore defaults to `--max_seq_len 4096`, and the SFT, distillation and LoRA scripts pad each batch only to its longest sample instead of to `max_seq_len`. A random batch is usually around 2000 tokens long, so SFT costs roughly 2–3x more than at 768 tokens; lower `--batch_size` if a long batch runs out of memory, or pass a smaller `--max_seq_len` to both `prepare_data.py` and `train_full_sft.py`.
 * Reasoning data comes from short SmolTalk2 subsets (everyday conversations, system chats, multi-turn instruction following, tables). The reward thresholds for thinking length in the RL scripts (20–300 characters) were tuned on the original data and may need adjusting.
 * Training cost, sample outputs and benchmark results elsewhere in this README come from the released `minimind-3` models, which were trained on the original Chinese data; results for the English pipeline have not been published yet.
 

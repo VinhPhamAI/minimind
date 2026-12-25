@@ -6,3 +6,4 @@ website/
 docs-minimind/
 # Generated or downloaded training data
 dataset/*.jsonl
+checkpoints/

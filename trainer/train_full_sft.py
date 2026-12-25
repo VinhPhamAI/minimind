@@ -16,7 +16,7 @@ from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, DistributedSampler
 from model.model_minimind import MiniMindConfig
 from dataset.lm_dataset import SFTDataset
-from trainer.trainer_utils import get_lr, Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, init_model, SkipBatchSampler, resolve_dtype
+from trainer.trainer_utils import get_lr, Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, init_model, SkipBatchSampler, TrimPadCollate, resolve_dtype
 
 warnings.filterwarnings('ignore')
 
@@ -89,7 +89,7 @@ if __name__ == "__main__":
     parser.add_argument("--save_interval", type=int, default=1000, help="Model saving interval")
     parser.add_argument('--hidden_size', default=768, type=int, help="Hidden layer dimension")
     parser.add_argument('--num_hidden_layers', default=8, type=int, help="Number of hidden layers")
-    parser.add_argument('--max_seq_len', default=768, type=int, help="Maximum truncation length for training (with the default English tokenizer, 1 token ≈ 3.75 characters)")
+    parser.add_argument('--max_seq_len', default=4096, type=int, help="Maximum truncation length for training (with the default English tokenizer, 1 token ≈ 3.75 characters); each batch is only padded to its longest sample")
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="Whether to use the MoE architecture (0=no, 1=yes)")
     parser.add_argument('--seed', default=42, type=int, help="Random seed (under DDP each rank uses seed+rank, each epoch uses seed+epoch)")
     parser.add_argument("--data_path", type=str, default="../dataset/sft_en_mini.jsonl", help="Training data path")
@@ -155,7 +155,7 @@ if __name__ == "__main__":
         setup_seed(args.seed + epoch); indices = torch.randperm(len(train_ds)).tolist()
         skip = start_step if (epoch == start_epoch and start_step > 0) else 0
         batch_sampler = SkipBatchSampler(train_sampler or indices, args.batch_size, skip)
-        loader = DataLoader(train_ds, batch_sampler=batch_sampler, num_workers=args.num_workers, pin_memory=True)
+        loader = DataLoader(train_ds, batch_sampler=batch_sampler, num_workers=args.num_workers, pin_memory=True, collate_fn=TrimPadCollate(tokenizer.pad_token_id))
         if skip > 0: 
             Logger(f'Epoch [{epoch + 1}/{args.epochs}]: skipping the first {start_step} steps, starting from step {start_step + 1}')
             train_epoch(epoch, loader, len(loader) + skip, start_step, wandb)

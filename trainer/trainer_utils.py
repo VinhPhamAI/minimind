@@ -181,6 +181,25 @@ class SkipBatchSampler(Sampler):
         return max(0, total_batches - self.skip_batches)
 
 
+# ======== Dynamic padding ========
+class TrimPadCollate:
+    """Stack (input_ids, labels) pairs that the dataset padded to max_length, then drop the right padding shared by
+    the whole batch, so a batch is only as long as its longest sample (rounded up to a multiple of `multiple`).
+    The model is causal and pad positions carry no labels, so the loss is the same as with full padding."""
+
+    def __init__(self, pad_token_id, multiple=8):
+        self.pad_token_id = pad_token_id
+        self.multiple = multiple
+
+    def __call__(self, batch):
+        input_ids = torch.stack([b[0] for b in batch])
+        labels = torch.stack([b[1] for b in batch])
+        used = (input_ids != self.pad_token_id).any(dim=0).nonzero()
+        length = int(used[-1]) + 1 if len(used) else 1
+        length = min(-(-length // self.multiple) * self.multiple, input_ids.size(1))
+        return input_ids[:, :length], labels[:, :length]
+
+
 # ======== Reward model ========
 class LMForRewardModel:
     def __init__(self, model_path, device="cuda", dtype=torch.float16):
