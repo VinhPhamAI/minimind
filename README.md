@@ -260,7 +260,7 @@ After this update, maintenance for the entire `minimind-v1` series will be disco
 * Ubuntu==20.04
 * CUDA==12.2
 * Python==3.10.16
-* [requirements.txt](./requirements.txt)
+* [pyproject.toml](./pyproject.toml) (dependencies, managed with [uv](https://docs.astral.sh/uv/))
 
 </details>
 
@@ -269,8 +269,11 @@ After this update, maintenance for the entire `minimind-v1` series will be disco
 ```bash
 # Clone repository and install dependencies
 git clone --depth 1 https://github.com/jingyaogong/minimind
-cd minimind && pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple
+cd minimind && uv sync   # creates .venv with Python 3.12 and installs everything from uv.lock
+source .venv/bin/activate   # or prefix commands with `uv run`, e.g. `uv run python eval_llm.py`
 ```
+
+> Install uv with `curl -LsSf https://astral.sh/uv/install.sh | sh` if you don't have it. Dependencies live in `pyproject.toml`; add new ones with `uv add <package>`.
 
 ## Ⅰ 🚀 Model Inference
 
