@@ -41,6 +41,18 @@ dependencies = [
     "wandb==0.22.3",
 ]
 
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
 [tool.uv]
-# This repo is a collection of scripts, not an installable package
-package = false
+# `uv sync` installs src/minimind in editable mode, so `import minimind` works from anywhere
+package = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

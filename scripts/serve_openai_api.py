@@ -2,10 +2,7 @@ import argparse
 import json
 import re
 import os
-import sys
 
-__package__ = "scripts"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 import time
 import torch
 import warnings
@@ -17,8 +14,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from transformers import AutoTokenizer, AutoModelForCausalLM, TextStreamer
-from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
-from model.model_lora import apply_lora, load_lora
+from minimind.paths import TOKENIZER_DIR, OUT_DIR
+from minimind.model.model_minimind import MiniMindConfig, MiniMindForCausalLM
+from minimind.model.model_lora import apply_lora, load_lora
 
 warnings.filterwarnings('ignore')
 
@@ -260,9 +258,9 @@ def chat_completions(request: ChatRequest):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Server for MiniMind")
-    parser.add_argument('--load_from', default='../model', type=str, help="Model load path (model = native torch weights, other paths = transformers format)")
-    parser.add_argument('--tokenizer_path', default='', type=str, help="Tokenizer directory (default: same as --load_from; use model/tokenizer_zh for the original Chinese .pth weights)")
-    parser.add_argument('--save_dir', default='out', type=str, help="Model weights directory")
+    parser.add_argument('--load_from', default=str(TOKENIZER_DIR), type=str, help="Model load path (model = native torch weights, other paths = transformers format)")
+    parser.add_argument('--tokenizer_path', default='', type=str, help="Tokenizer directory (default: same as --load_from; use src/minimind/model/tokenizer_zh for the original Chinese .pth weights)")
+    parser.add_argument('--save_dir', default=str(OUT_DIR), type=str, help="Model weights directory")
     parser.add_argument('--weight', default='full_sft', type=str, help="Weight name prefix (pretrain, full_sft, dpo, reason, ppo_actor, grpo, spo)")
     parser.add_argument('--lora_weight', default='None', type=str, help="LoRA weight name (None = do not use; options: lora_identity, lora_medical)")
     parser.add_argument('--lora_rank', default=16, type=int, help="LoRA rank, must match the one used in training (default 16)")

@@ -1,8 +1,5 @@
 import os
-import sys
 
-__package__ = "trainer"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 import datasets  # noqa: F401  # Windows pyarrow/torch DLL conflict workaround (issue #771)
 import argparse
@@ -18,10 +15,11 @@ from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, DistributedSampler
 from torch.nn.utils import clip_grad_norm_
 from torch.optim.lr_scheduler import CosineAnnealingLR
-from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
-from dataset.lm_dataset import RLAIFDataset
-from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, rep_penalty, resolve_dtype
-from trainer.rollout_engine import create_rollout_engine
+from minimind.paths import PROJECT_ROOT, TOKENIZER_DIR, DATA_DIR, OUT_DIR, CHECKPOINT_DIR
+from minimind.model.model_minimind import MiniMindConfig, MiniMindForCausalLM
+from minimind.data.lm_dataset import RLAIFDataset
+from minimind.trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, rep_penalty, resolve_dtype
+from minimind.trainer.rollout_engine import create_rollout_engine
 
 warnings.filterwarnings('ignore')
 
@@ -286,7 +284,7 @@ def ppo_train_epoch(epoch, loader, iters, rollout_engine, ref_model, actor_sched
             
             # Use lm_checkpoint to save the full state (including the critic)
             lm_checkpoint(lm_config, weight=args.save_weight, model=actor_model, optimizer=actor_optimizer, 
-                         epoch=epoch, step=step, wandb=wandb, save_dir='../checkpoints',
+                         epoch=epoch, step=step, wandb=wandb, save_dir=str(CHECKPOINT_DIR),
                          scheduler=actor_scheduler, critic_model=critic_model, 
                          critic_optimizer=critic_optimizer, critic_scheduler=critic_scheduler)
             actor_model.train()
@@ -299,7 +297,7 @@ def ppo_train_epoch(epoch, loader, iters, rollout_engine, ref_model, actor_sched
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="MiniMind PPO (Proximal Policy Optimization)")
-    parser.add_argument("--save_dir", type=str, default="../out", help="Directory to save the model")
+    parser.add_argument("--save_dir", type=str, default=str(OUT_DIR), help="Directory to save the model")
     parser.add_argument('--save_weight', default='ppo_actor', type=str, help="Prefix name for saved weights")
     parser.add_argument("--epochs", type=int, default=1, help="Number of training epochs")
     parser.add_argument("--batch_size", type=int, default=2, help="batch size")
@@ -317,8 +315,8 @@ if __name__ == "__main__":
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="Whether to use the MoE architecture (0=no, 1=yes)")
     parser.add_argument('--max_seq_len', default=768, type=int, help="Maximum prompt length")
     parser.add_argument("--max_gen_len", type=int, default=1024, help="Maximum generation length")
-    parser.add_argument("--data_path", type=str, default="../dataset/rlaif_en.jsonl", help="RLAIF data path")
-    parser.add_argument("--tokenizer_path", type=str, default="../model", help="Tokenizer directory (use ../model/tokenizer_zh for the original Chinese data and weights)")
+    parser.add_argument("--data_path", type=str, default=str(DATA_DIR / "rlaif_en.jsonl"), help="RLAIF data path")
+    parser.add_argument("--tokenizer_path", type=str, default=str(TOKENIZER_DIR), help="Tokenizer directory (use src/minimind/model/tokenizer_zh for the original Chinese data and weights)")
     parser.add_argument("--clip_epsilon", type=float, default=0.2, help="PPO clipping parameter")
     parser.add_argument("--vf_coef", type=float, default=0.5, help="Value function coefficient")
     parser.add_argument("--kl_coef", type=float, default=0.02, help="KL divergence penalty coefficient")
@@ -329,7 +327,7 @@ if __name__ == "__main__":
     parser.add_argument("--early_stop_kl", type=float, default=0.25, help="KL threshold for PPO early stop")
     parser.add_argument("--mini_batch_size", type=int, default=2, help="Minibatch size for each PPO update")
     parser.add_argument('--from_weight', default='full_sft', type=str, help="Which weights to start training from")
-    parser.add_argument("--reward_model_path", type=str, default="../../internlm2-1_8b-reward", help="Reward model path")
+    parser.add_argument("--reward_model_path", type=str, default=str(PROJECT_ROOT.parent / "internlm2-1_8b-reward"), help="Reward model path")
     parser.add_argument('--from_resume', default=0, type=int, choices=[0, 1], help="Whether to auto-detect checkpoints and resume training (0=no, 1=yes)")
     parser.add_argument("--use_wandb", action="store_true", help="Whether to use wandb")
     parser.add_argument("--wandb_project", type=str, default="MiniMind-PPO", help="wandb project name")
@@ -340,8 +338,8 @@ if __name__ == "__main__":
     parser.add_argument("--thinking_ratio", type=float, default=0.9, help="Probability of enabling thinking (0.0~1.0)")
     parser.add_argument("--rollout_engine", type=str, default="torch", choices=["torch", "sglang"], help="Rollout engine type")
     parser.add_argument("--sglang_base_url", type=str, default="http://localhost:8998", help="SGLang server URL")
-    parser.add_argument("--sglang_model_path", type=str, default="../model", help="SGLang tokenizer path")
-    parser.add_argument("--sglang_shared_path", type=str, default="./sglang_ckpt_ppo", help="SGLang shared storage path")
+    parser.add_argument("--sglang_model_path", type=str, default=str(TOKENIZER_DIR), help="SGLang tokenizer path")
+    parser.add_argument("--sglang_shared_path", type=str, default=str(CHECKPOINT_DIR / "sglang_ckpt_ppo"), help="SGLang shared storage path")
     args = parser.parse_args()
 
     # ========== 1. Initialize environment and random seed ==========
@@ -352,7 +350,7 @@ if __name__ == "__main__":
     # ========== 2. Configure directories and model params, check ckp ==========
     os.makedirs(args.save_dir, exist_ok=True)
     lm_config = MiniMindConfig(hidden_size=args.hidden_size, num_hidden_layers=args.num_hidden_layers, use_moe=bool(args.use_moe))
-    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir='../checkpoints') if args.from_resume==1 else None
+    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir=str(CHECKPOINT_DIR)) if args.from_resume==1 else None
     
     # ========== 3. Set up mixed precision ==========
     device_type = "cuda" if torch.device(args.device).type == "cuda" else "cpu"

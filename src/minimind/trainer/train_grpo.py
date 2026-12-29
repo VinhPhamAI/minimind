@@ -1,8 +1,5 @@
 import os
-import sys
 
-__package__ = "trainer"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 import datasets  # noqa: F401  # Windows pyarrow/torch DLL conflict workaround (issue #771)
 import argparse
@@ -20,10 +17,11 @@ from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, DistributedSampler
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from transformers import AutoModel
-from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
-from dataset.lm_dataset import RLAIFDataset
-from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, rep_penalty, resolve_dtype
-from trainer.rollout_engine import create_rollout_engine
+from minimind.paths import PROJECT_ROOT, TOKENIZER_DIR, DATA_DIR, OUT_DIR, CHECKPOINT_DIR
+from minimind.model.model_minimind import MiniMindConfig, MiniMindForCausalLM
+from minimind.data.lm_dataset import RLAIFDataset
+from minimind.trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, rep_penalty, resolve_dtype
+from minimind.trainer.rollout_engine import create_rollout_engine
 
 warnings.filterwarnings('ignore')
 
@@ -180,7 +178,7 @@ def grpo_train_epoch(epoch, loader, iters, rollout_engine, ref_model, reward_mod
             state_dict = raw_model.state_dict()
             torch.save({k: v.half().cpu() for k, v in state_dict.items()}, ckp)
             lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer, 
-                         epoch=epoch, step=step, wandb=wandb, save_dir='../checkpoints', scheduler=scheduler)
+                         epoch=epoch, step=step, wandb=wandb, save_dir=str(CHECKPOINT_DIR), scheduler=scheduler)
             model.train()
             del state_dict
 
@@ -192,7 +190,7 @@ def grpo_train_epoch(epoch, loader, iters, rollout_engine, ref_model, reward_mod
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="MiniMind GRPO (Group Relative Policy Optimization)")
-    parser.add_argument("--save_dir", type=str, default="../out", help="Directory to save the model")
+    parser.add_argument("--save_dir", type=str, default=str(OUT_DIR), help="Directory to save the model")
     parser.add_argument('--save_weight', default='grpo', type=str, help="Prefix name for saved weights")
     parser.add_argument("--epochs", type=int, default=1, help="Number of training epochs")
     parser.add_argument("--batch_size", type=int, default=2, help="batch size")
@@ -209,15 +207,15 @@ if __name__ == "__main__":
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="Whether to use the MoE architecture (0=no, 1=yes)")
     parser.add_argument('--max_seq_len', default=768, type=int, help="Maximum prompt length")
     parser.add_argument("--max_gen_len", type=int, default=1024, help="Maximum generation length")
-    parser.add_argument("--data_path", type=str, default="../dataset/rlaif_en.jsonl", help="RLAIF data path")
-    parser.add_argument("--tokenizer_path", type=str, default="../model", help="Tokenizer directory (use ../model/tokenizer_zh for the original Chinese data and weights)")
+    parser.add_argument("--data_path", type=str, default=str(DATA_DIR / "rlaif_en.jsonl"), help="RLAIF data path")
+    parser.add_argument("--tokenizer_path", type=str, default=str(TOKENIZER_DIR), help="Tokenizer directory (use src/minimind/model/tokenizer_zh for the original Chinese data and weights)")
     parser.add_argument("--num_generations", type=int, default=6, help="Number of samples generated per prompt")
     parser.add_argument("--beta", type=float, default=0.1, help="KL penalty coefficient")
     parser.add_argument("--loss_type", type=str, default="cispo", choices=["grpo", "cispo"], help="Loss type")
     parser.add_argument("--epsilon", type=float, default=0.2, help="PPO clip epsilon for GRPO")
     parser.add_argument("--epsilon_high", type=float, default=5.0, help="Upper bound of epsilon")
     parser.add_argument('--from_weight', default='full_sft', type=str, help="Which weights to start training from")
-    parser.add_argument("--reward_model_path", type=str, default="../../internlm2-1_8b-reward", help="Reward model path")
+    parser.add_argument("--reward_model_path", type=str, default=str(PROJECT_ROOT.parent / "internlm2-1_8b-reward"), help="Reward model path")
     parser.add_argument('--from_resume', default=0, type=int, choices=[0, 1], help="Whether to auto-detect checkpoints and resume training (0=no, 1=yes)")
     parser.add_argument("--use_wandb", action="store_true", help="Whether to use wandb")
     parser.add_argument("--wandb_project", type=str, default="MiniMind-GRPO", help="wandb project name")
@@ -227,8 +225,8 @@ if __name__ == "__main__":
     parser.add_argument("--thinking_ratio", type=float, default=0.9, help="Probability of enabling thinking (0.0~1.0)")
     parser.add_argument("--rollout_engine", type=str, default="torch", choices=["torch", "sglang"], help="Rollout engine type")
     parser.add_argument("--sglang_base_url", type=str, default="http://localhost:8998", help="SGLang server URL")
-    parser.add_argument("--sglang_model_path", type=str, default="../model", help="SGLang tokenizer path")
-    parser.add_argument("--sglang_shared_path", type=str, default="./sglang_ckpt_grpo", help="SGLang shared storage path")
+    parser.add_argument("--sglang_model_path", type=str, default=str(TOKENIZER_DIR), help="SGLang tokenizer path")
+    parser.add_argument("--sglang_shared_path", type=str, default=str(CHECKPOINT_DIR / "sglang_ckpt_grpo"), help="SGLang shared storage path")
     args = parser.parse_args()
 
     # ========== 1. Initialize environment and random seed ==========
@@ -240,7 +238,7 @@ if __name__ == "__main__":
     os.makedirs(args.save_dir, exist_ok=True)
     lm_config = MiniMindConfig(hidden_size=args.hidden_size, num_hidden_layers=args.num_hidden_layers,
                                max_seq_len=args.max_seq_len + args.max_gen_len, use_moe=bool(args.use_moe))
-    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir='../checkpoints') if args.from_resume==1 else None
+    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir=str(CHECKPOINT_DIR)) if args.from_resume==1 else None
     
     # ========== 3. Set up mixed precision ==========
     device_type = "cuda" if torch.device(args.device).type == "cuda" else "cpu"

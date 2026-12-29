@@ -3,10 +3,7 @@
 python -m sglang.launch_server --model-path ./minimind-3 --attention-backend triton --host 0.0.0.0 --port 8998
 """
 import os
-import sys
 
-__package__ = "trainer"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 import requests
 import torch
@@ -18,6 +15,8 @@ from typing import List, Optional, Tuple
 from torch import Tensor
 from torch.nn.parallel import DistributedDataParallel
 from transformers import AutoTokenizer
+
+from minimind.paths import CHECKPOINT_DIR
 
 
 # ===== Compute the logprob of each token =====
@@ -97,7 +96,7 @@ class TorchRolloutEngine(RolloutEngine):
 
 # ===== SGLang HTTP API inference engine =====
 class SGLangRolloutEngine(RolloutEngine):
-    def __init__(self, base_url: str, model_path: str, shared_ckpt_path: str = "./sglang_ckpt", timeout: int = 120):
+    def __init__(self, base_url: str, model_path: str, shared_ckpt_path: str = str(CHECKPOINT_DIR / "sglang_ckpt"), timeout: int = 120):
         self.base_url = base_url.rstrip('/')
         self.shared_ckpt_path = shared_ckpt_path
         self.timeout = timeout

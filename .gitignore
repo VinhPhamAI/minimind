@@ -1,11 +1,17 @@
 __pycache__/
 *.pyc
 .DS_Store
-out
 website/
 docs-minimind/
-# Generated or downloaded training data
-dataset/*.jsonl
-checkpoints/
+
 # Local Python environment
 .venv/
+
+# Generated artifacts (paths come from src/minimind/paths.py)
+/data/*
+!/data/README.md
+/out/
+/checkpoints/
+
+# Downloaded / exported transformers-format models
+/minimind-3/

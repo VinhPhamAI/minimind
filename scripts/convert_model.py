@@ -1,15 +1,13 @@
 import os
-import sys
 import json
 
-__package__ = "scripts"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 import torch
 import transformers
 import warnings
 from transformers import AutoTokenizer, AutoModelForCausalLM, Qwen3Config, Qwen3ForCausalLM, Qwen3MoeConfig, Qwen3MoeForCausalLM
-from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
-from model.model_lora import apply_lora, merge_lora
+from minimind.paths import PROJECT_ROOT, TOKENIZER_DIR, OUT_DIR
+from minimind.model.model_minimind import MiniMindConfig, MiniMindForCausalLM
+from minimind.model.model_lora import apply_lora, merge_lora
 
 warnings.filterwarnings('ignore', category=UserWarning)
 
@@ -24,7 +22,7 @@ def convert_torch2transformers_minimind(torch_path, transformers_path, dtype=tor
     model_params = sum(p.numel() for p in lm_model.parameters() if p.requires_grad)
     print(f'Model parameters: {model_params / 1e6} M (Million) = {model_params / 1e9} B (Billion)')
     lm_model.save_pretrained(transformers_path, safe_serialization=False)
-    tokenizer = AutoTokenizer.from_pretrained('../model/')
+    tokenizer = AutoTokenizer.from_pretrained(str(TOKENIZER_DIR))
     tokenizer.save_pretrained(transformers_path)
     # ======= transformers-5.0 compatible with older versions =======
     if int(transformers.__version__.split('.')[0]) >= 5:
@@ -85,7 +83,7 @@ def convert_torch2transformers(torch_path, transformers_path, dtype=torch.float1
     qwen_model.save_pretrained(transformers_path)
     model_params = sum(p.numel() for p in qwen_model.parameters() if p.requires_grad)
     print(f'Model parameters: {model_params / 1e6} M (Million) = {model_params / 1e9} B (Billion)')
-    tokenizer = AutoTokenizer.from_pretrained('../model/')
+    tokenizer = AutoTokenizer.from_pretrained(str(TOKENIZER_DIR))
     tokenizer.save_pretrained(transformers_path)
 
     # ======= transformers-5.0 compatible with older versions =======
@@ -131,16 +129,16 @@ if __name__ == '__main__':
     lm_config = MiniMindConfig(hidden_size=768, num_hidden_layers=8, max_seq_len=8192, use_moe=False)
 
     # convert torch to transformers
-    torch_path = f"../out/full_sft_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
-    transformers_path = '../minimind-3'
+    torch_path = f"{OUT_DIR}/full_sft_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
+    transformers_path = str(PROJECT_ROOT / 'minimind-3')
     convert_torch2transformers(torch_path, transformers_path)
 
     # # merge lora
-    # base_torch_path = f"../out/full_sft_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
-    # lora_path = f"../out/lora_identity_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
-    # merged_torch_path = f"../out/merge_identity_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
+    # base_torch_path = f"{OUT_DIR}/full_sft_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
+    # lora_path = f"{OUT_DIR}/lora_identity_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
+    # merged_torch_path = f"{OUT_DIR}/merge_identity_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
     # convert_merge_base_lora(base_torch_path, lora_path, merged_torch_path)
 
     # convert_transformers2torch(transformers_path, torch_path)
-    # convert_json_to_jinja('../model/tokenizer_config.json', '../model/chat_template.jinja')
-    # convert_jinja_to_json('../model/chat_template.jinja')
+    # convert_json_to_jinja(str(TOKENIZER_DIR / 'tokenizer_config.json'), str(TOKENIZER_DIR / 'chat_template.jinja'))
+    # convert_jinja_to_json(str(TOKENIZER_DIR / 'chat_template.jinja'))

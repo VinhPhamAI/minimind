@@ -1,8 +1,5 @@
 import os
-import sys
 
-__package__ = "trainer"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 import datasets  # noqa: F401  # Windows pyarrow/torch DLL conflict workaround (issue #771)
 import argparse
@@ -14,9 +11,10 @@ from contextlib import nullcontext
 from torch import optim, nn
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, DistributedSampler
-from model.model_minimind import MiniMindConfig
-from dataset.lm_dataset import PretrainDataset
-from trainer.trainer_utils import get_lr, Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, init_model, SkipBatchSampler, resolve_dtype
+from minimind.paths import TOKENIZER_DIR, DATA_DIR, OUT_DIR, CHECKPOINT_DIR
+from minimind.model.model_minimind import MiniMindConfig
+from minimind.data.lm_dataset import PretrainDataset
+from minimind.trainer.trainer_utils import get_lr, Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, init_model, SkipBatchSampler, resolve_dtype
 
 warnings.filterwarnings('ignore')
 
@@ -64,7 +62,7 @@ def train_epoch(epoch, loader, iters, start_step=0, wandb=None):
             raw_model = getattr(raw_model, '_orig_mod', raw_model)
             state_dict = raw_model.state_dict()
             torch.save({k: v.half().cpu() for k, v in state_dict.items()}, ckp)
-            lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer, scaler=scaler, epoch=epoch, step=step, wandb=wandb, save_dir='../checkpoints')
+            lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer, scaler=scaler, epoch=epoch, step=step, wandb=wandb, save_dir=str(CHECKPOINT_DIR))
             model.train()
             del state_dict
 
@@ -73,7 +71,7 @@ def train_epoch(epoch, loader, iters, start_step=0, wandb=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="MiniMind Pretraining")
-    parser.add_argument("--save_dir", type=str, default="../out", help="Directory to save the model")
+    parser.add_argument("--save_dir", type=str, default=str(OUT_DIR), help="Directory to save the model")
     parser.add_argument('--save_weight', default='pretrain', type=str, help="Prefix name for saved weights")
     parser.add_argument("--epochs", type=int, default=2, help="Number of training epochs")
     parser.add_argument("--batch_size", type=int, default=32, help="batch size")
@@ -91,8 +89,8 @@ if __name__ == "__main__":
     parser.add_argument('--max_seq_len', default=340, type=int, help="Maximum truncation length for training (with the default English tokenizer, 1 token ≈ 3.75 characters)")
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="Whether to use the MoE architecture (0=no, 1=yes)")
     parser.add_argument('--seed', default=42, type=int, help="Random seed (under DDP each rank uses seed+rank, each epoch uses seed+epoch)")
-    parser.add_argument("--data_path", type=str, default="../dataset/pretrain_en_mini.jsonl", help="Pretraining data path")
-    parser.add_argument("--tokenizer_path", type=str, default="../model", help="Tokenizer directory (use ../model/tokenizer_zh for the original Chinese data and weights)")
+    parser.add_argument("--data_path", type=str, default=str(DATA_DIR / "pretrain_en_mini.jsonl"), help="Pretraining data path")
+    parser.add_argument("--tokenizer_path", type=str, default=str(TOKENIZER_DIR), help="Tokenizer directory (use src/minimind/model/tokenizer_zh for the original Chinese data and weights)")
     parser.add_argument('--from_weight', default='none', type=str, help="Which weights to start training from; none = train from scratch")
     parser.add_argument('--from_resume', default=0, type=int, choices=[0, 1], help="Whether to auto-detect checkpoints and resume training (0=no, 1=yes)")
     parser.add_argument("--use_wandb", action="store_true", help="Whether to use wandb")
@@ -108,7 +106,7 @@ if __name__ == "__main__":
     # ========== 2. Configure directories and model params, check ckp ==========
     os.makedirs(args.save_dir, exist_ok=True)
     lm_config = MiniMindConfig(hidden_size=args.hidden_size, num_hidden_layers=args.num_hidden_layers, use_moe=bool(args.use_moe))
-    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir='../checkpoints') if args.from_resume==1 else None
+    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir=str(CHECKPOINT_DIR)) if args.from_resume==1 else None
     
     # ========== 3. Set up mixed precision ==========
     device_type = "cuda" if torch.device(args.device).type == "cuda" else "cpu"

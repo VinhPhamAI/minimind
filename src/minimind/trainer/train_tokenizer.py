@@ -1,13 +1,14 @@
-# Note: the main branch ships an English tokenizer in model/ (trained with this script on pretrain_en_mini.jsonl) and the
-# original Chinese tokenizer in model/tokenizer_zh/. Models trained with different tokenizers are not compatible with each other,
+# Note: the main branch ships an English tokenizer in src/minimind/model/ (trained with this script on pretrain_en_mini.jsonl) and the
+# original Chinese tokenizer in src/minimind/model/tokenizer_zh/. Models trained with different tokenizers are not compatible with each other,
 # so only retrain it when you deliberately switch to a different data distribution.
 import os
 import json
 import argparse
 from tokenizers import decoders, models, pre_tokenizers, trainers, Tokenizer
+from minimind.paths import DATA_DIR, OUT_DIR
 
-DATA_PATH = '../dataset/pretrain_en_mini.jsonl'
-TOKENIZER_DIR = '../model_learn_tokenizer/'
+DATA_PATH = str(DATA_DIR / 'pretrain_en_mini.jsonl')
+TOKENIZER_DIR = str(OUT_DIR / 'learned_tokenizer')
 VOCAB_SIZE = 6400
 SPECIAL_TOKENS_NUM = 36
 MAX_LINES = 100_000  # 0 means read everything; a positive number reads only the first N lines

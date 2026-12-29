@@ -147,7 +147,7 @@ At the same time, third-party LLM frameworks and toolkits such as `transformers`
 <summary> <b>🔥 2026-12-25</b> </summary>
 
 - Default training data switched to English: `scripts/prepare_data.py` builds `pretrain_en`, `sft_en`, `dpo_en`, `rlaif_en` and `agent_rl_math_en` from FineWeb-Edu, Cosmopedia v2, SmolTalk, SmolTalk2, UltraChat 200k, Tulu 3, ToolACE, UltraFeedback and GSM8K
-- New default English tokenizer in `./model` (same vocabulary size, special tokens and chat template); the original Chinese tokenizer moved to `./model/tokenizer_zh`
+- New default English tokenizer in `src/minimind/model` (same vocabulary size, special tokens and chat template); the original Chinese tokenizer moved to `src/minimind/model/tokenizer_zh`
 - Training and inference scripts accept `--tokenizer_path`, so the original Chinese data and released weights still work
 - Training-time prompts (system prompts, reward-model prompt, agent tool mocks) are now in English
 - English SFT data allows conversations of up to 4096 tokens (thinking up to 4096 characters); SFT, distillation and LoRA now pad each batch only to its longest sample
@@ -270,10 +270,33 @@ After this update, maintenance for the entire `minimind-v1` series will be disco
 # Clone repository and install dependencies
 git clone --depth 1 https://github.com/jingyaogong/minimind
 cd minimind && uv sync   # creates .venv with Python 3.12 and installs everything from uv.lock
-source .venv/bin/activate   # or prefix commands with `uv run`, e.g. `uv run python eval_llm.py`
+source .venv/bin/activate   # or prefix commands with `uv run`, e.g. `uv run python -m minimind.eval.eval_llm`
 ```
 
 > Install uv with `curl -LsSf https://astral.sh/uv/install.sh | sh` if you don't have it. Dependencies live in `pyproject.toml`; add new ones with `uv add <package>`.
+
+<details>
+<summary>Project layout</summary>
+
+```
+minimind/
+├── src/minimind/          # the installable package (`uv sync` installs it in editable mode)
+│   ├── model/             # model_minimind.py, model_lora.py, English tokenizer, tokenizer_zh/
+│   ├── data/              # lm_dataset.py (Pretrain / SFT / DPO / RLAIF / AgentRL datasets)
+│   ├── trainer/           # train_*.py entry points, trainer_utils.py, rollout_engine.py
+│   ├── eval/              # eval_llm.py, eval_toolcall.py
+│   └── paths.py           # every default path (data/, out/, checkpoints/, tokenizers)
+├── scripts/               # prepare_data, convert_model, serve_openai_api, chat_api
+├── tests/                 # smoke tests: `uv run pytest`
+├── notebooks/
+├── data/                  # generated *.jsonl training data (git-ignored)
+├── out/                   # trained .pth weights (git-ignored)
+└── checkpoints/           # resumable training state (git-ignored)
+```
+
+Run entry points as modules from anywhere, e.g. `python -m minimind.trainer.train_pretrain`. Default paths are resolved from `src/minimind/paths.py`, not from the current directory; set `MINIMIND_ROOT` to keep `data/`, `out/` and `checkpoints/` elsewhere.
+
+</details>
 
 ## Ⅰ 🚀 Model Inference
 
@@ -293,20 +316,16 @@ git clone https://huggingface.co/jingyaogong/minimind-3
 
 ```bash
 # Method 1: Using Transformers format model
-python eval_llm.py --load_from ./minimind-3
+python -m minimind.eval.eval_llm --load_from ./minimind-3
 # Method 2: Based on PyTorch model (ensure corresponding weights are in the ./out directory)
-python eval_llm.py --load_from ./model --weight full_sft
+python -m minimind.eval.eval_llm --weight full_sft
 # Method 3: released PyTorch weights, which were trained with the original Chinese tokenizer
-python eval_llm.py --load_from ./model --tokenizer_path ./model/tokenizer_zh --weight full_sft
+python -m minimind.eval.eval_llm --tokenizer_path src/minimind/model/tokenizer_zh --weight full_sft
 ```
 
 ### 3' (Optional) WebUI
 
-```bash
-# May need `python>=3.10`, install `pip install streamlit`
-# ⚠️ You must first copy the transformers-format model folder into ./scripts/ (e.g.: cp -r minimind-3 ./scripts/minimind-3). The web_demo script will auto-scan subdirectories containing weight files; it will throw an error if none are found.
-cd scripts && streamlit run web_demo.py
-```
+> The Streamlit web demo has been removed during the `src/minimind` restructure and will be re-added later. Use the CLI above or the OpenAI-compatible API in `scripts/serve_openai_api.py` meanwhile.
 
 ### 4' (Optional) Third-party Inference Frameworks
 
@@ -348,12 +367,12 @@ python scripts/prepare_data.py --size full
 python scripts/prepare_data.py --size mini --stages pretrain,sft
 ```
 
-The script streams only the samples it needs and writes `*_en*.jsonl` files into `./dataset`. The training scripts use these files and the English tokenizer in `./model` by default.
+The script streams only the samples it needs and writes `*_en*.jsonl` files into `./data`. The training scripts use these files and the English tokenizer in `src/minimind/model` by default.
 
-**Option B: use the original Chinese dataset.** Download the files from the [dataset download link](https://www.modelscope.cn/datasets/gongjy/minimind_dataset/files) into `./dataset`, and pass the original Chinese tokenizer and data path to every training script, for example:
+**Option B: use the original Chinese dataset.** Download the files from the [dataset download link](https://www.modelscope.cn/datasets/gongjy/minimind_dataset/files) into `./data`, and pass the original Chinese tokenizer and data path to every training script, for example:
 
 ```bash
-cd trainer && python train_pretrain.py --tokenizer_path ../model/tokenizer_zh --data_path ../dataset/pretrain_t2t_mini.jsonl
+python -m minimind.trainer.train_pretrain --tokenizer_path src/minimind/model/tokenizer_zh --data_path data/pretrain_t2t_mini.jsonl
 ```
 
 > With option B, you only need `pretrain_t2t_mini.jsonl` and `sft_t2t_mini.jsonl` to quickly reproduce the `MiniMind Zero` dialogue model. The released `minimind-3` weights were trained this way.
@@ -366,8 +385,8 @@ cd trainer && python train_pretrain.py --tokenizer_path ../model/tokenizer_zh --
 All training scripts support checkpoint saving. After adding the `--from_resume 1` parameter, the script will automatically detect and resume training progress:
 
 ```bash
-python train_pretrain.py --from_resume 1
-python train_full_sft.py --from_resume 1
+python -m minimind.trainer.train_pretrain --from_resume 1
+python -m minimind.trainer.train_full_sft --from_resume 1
 # ...
 ```
 
@@ -384,7 +403,7 @@ python train_full_sft.py --from_resume 1
 #### 2.1 Pretraining (Required)
 
 ```bash
-cd trainer && python train_pretrain.py
+python -m minimind.trainer.train_pretrain
 ```
 
 > After training, `out/pretrain_*.pth` will be produced as output weights (where `*` is the model dimension, default `768`)
@@ -392,7 +411,7 @@ cd trainer && python train_pretrain.py
 #### 2.2 Instruction Fine-tuning (Required)
 
 ```bash
-cd trainer && python train_full_sft.py
+python -m minimind.trainer.train_full_sft
 ```
 
 > After training, `out/full_sft_*.pth` will be produced as output weights (where `full` indicates full-parameter fine-tuning)
@@ -402,10 +421,10 @@ cd trainer && python train_full_sft.py
 Ensure the model `*.pth` files to be tested are located in the `./out/` directory; you can also go directly to [here](https://www.modelscope.cn/models/gongjy/minimind-3-pytorch/files) to download my pre-trained `*.pth` weights.
 
 ```bash
-python eval_llm.py --weight full_sft
+python -m minimind.eval.eval_llm --weight full_sft
 ```
 
-> `--weight` is used to specify the weight name prefix, such as `pretrain`, `full_sft`, etc.; for more parameters, refer directly to `eval_llm.py`
+> `--weight` is used to specify the weight name prefix, such as `pretrain`, `full_sft`, etc.; for more parameters, refer directly to `src/minimind/eval/eval_llm.py`
 
 <details>
 <summary>Note: Other Information</summary>
@@ -415,13 +434,13 @@ python eval_llm.py --weight full_sft
 2. If your device has `N (N > 1)` GPUs, you can start single-machine `N`-GPU training as follows (DDP, also supports extension to multi-machine multi-GPU):
 
 ```bash
-torchrun --nproc_per_node N train_xxx.py
+torchrun --nproc_per_node N -m minimind.trainer.train_xxx
 ```
 
 3. You can enable wandb to record the training process as needed.
 
 ```bash
-... train_xxx.py --use_wandb
+python -m minimind.trainer.train_xxx --use_wandb
 ```
 After June `2025`, domestic network environments in China typically cannot directly connect to WandB. MiniMind currently defaults to using [SwanLab](https://swanlab.cn/) as the training visualization tool, whose interface is basically compatible with WandB; usually you only need to replace `import wandb` with `import swanlab as wandb`, and other usage remains largely unchanged.
 
@@ -440,12 +459,12 @@ The repository ships two tokenizers with the same vocabulary size (`6400`), the 
 
 | Tokenizer | Path | Trained on | English chars/token* | Used for |
 |---|---|---|---|---|
-| English (default) | `./model` | 100K chunks of FineWeb-Edu + Cosmopedia v2, with `trainer/train_tokenizer.py` | ≈ 3.75 | The English training pipeline (default) |
-| Original Chinese | `./model/tokenizer_zh` | The original MiniMind corpus (mostly Chinese) | ≈ 2.97 | The original Chinese data and the released `minimind-3` `.pth` weights |
+| English (default) | `src/minimind/model` | 100K chunks of FineWeb-Edu + Cosmopedia v2, with `src/minimind/trainer/train_tokenizer.py` | ≈ 3.75 | The English training pipeline (default) |
+| Original Chinese | `src/minimind/model/tokenizer_zh` | The original MiniMind corpus (mostly Chinese) | ≈ 2.97 | The original Chinese data and the released `minimind-3` `.pth` weights |
 
 \* Measured on held-out English pretraining text; higher means more text fits into the same `max_seq_len`.
 
-> Weights trained with one tokenizer cannot be used with the other. Pass `--tokenizer_path ../model/tokenizer_zh` to the training scripts (or `--tokenizer_path model/tokenizer_zh` to `eval_llm.py`) when working with the original Chinese data or `.pth` weights. Transformers-format model folders already contain their own tokenizer.
+> Weights trained with one tokenizer cannot be used with the other. Pass `--tokenizer_path src/minimind/model/tokenizer_zh` to the training scripts (or `--tokenizer_path src/minimind/model/tokenizer_zh` to `eval_llm.py`) when working with the original Chinese data or `.pth` weights. Transformers-format model folders already contain their own tokenizer.
 
 <details>
 <summary>Tokenizer Introduction</summary>
@@ -471,7 +490,7 @@ In practice, this tokenizer has not noticeably caused rare-word decoding failure
 
 ## Ⅱ English Training Data (Default)
 
-The default training data is built by [`scripts/prepare_data.py`](./scripts/prepare_data.py) from public Hugging Face datasets. The script reads every source in streaming mode, converts it into the formats described below, and writes files with an `_en` suffix into `./dataset`, so they never overwrite the original Chinese files.
+The default training data is built by [`scripts/prepare_data.py`](./scripts/prepare_data.py) from public Hugging Face datasets. The script reads every source in streaming mode, converts it into the formats described below, and writes files with an `_en` suffix into `./data`, so they never overwrite the original Chinese files.
 
 ```bash
 python scripts/prepare_data.py --size mini                 # mini version of every stage
@@ -504,7 +523,7 @@ The SFT, DPO, RLAIF and agent files use exactly the same formats as the original
 Approximate sizes after building (they vary slightly with the filters):
 
 ```bash
-./dataset/
+./data/
 ├── pretrain_en_mini.jsonl   (~1GB, ✨)
 ├── pretrain_en.jsonl        (~8GB)
 ├── sft_en_mini.jsonl        (~1.8GB, ✨)
@@ -539,7 +558,7 @@ Please follow the license of each source when using or redistributing the genera
 
 ## Ⅲ Original Chinese Data (minimind_dataset)
 
-> The rest of this section describes the original `minimind_dataset`, which is mostly Chinese. The released `minimind-3` weights were trained on it. To train on it, download the files below and pass `--tokenizer_path ../model/tokenizer_zh --data_path ../dataset/<file>` to the training scripts.
+> The rest of this section describes the original `minimind_dataset`, which is mostly Chinese. The released `minimind-3` weights were trained on it. To train on it, download the files below and pass `--tokenizer_path src/minimind/model/tokenizer_zh --data_path data/<file>` to the training scripts.
 
 ### Pretrain Data
 
@@ -636,10 +655,10 @@ MiniMind training dataset download links: [ModelScope](https://www.modelscope.cn
 
 > No need to clone everything, you can download individual files as needed
 
-Place the downloaded dataset files in the `./dataset/` directory (✨ indicates recommended essentials)
+Place the downloaded dataset files in the `./data/` directory (✨ indicates recommended essentials)
 
 ```bash
-./dataset/
+./data/
 ├── agent_rl.jsonl (86MB)
 ├── agent_rl_math.jsonl (18MB)
 ├── dpo.jsonl (53MB)
@@ -664,7 +683,7 @@ Place the downloaded dataset files in the `./dataset/` directory (✨ indicates 
 
 
 The training parameter `max_seq_len` currently refers to token length, not absolute character count.
-The original Chinese tokenizer (`model/tokenizer_zh`) has approximately `1.5~1.7 characters/token` for Chinese text and about `3 characters/token` for English; the default English tokenizer reaches about `3.75 characters/token` on English text. Both fluctuate depending on data distribution.
+The original Chinese tokenizer (`src/minimind/model/tokenizer_zh`) has approximately `1.5~1.7 characters/token` for Chinese text and about `3 characters/token` for English; the default English tokenizer reaches about `3.75 characters/token` on English text. Both fluctuate depending on data distribution.
 The "maximum length" annotated in dataset names is in character count; a string of 100 characters can be roughly converted to approximately `100/1.5≈67` tokens.
 
 For example:
@@ -718,7 +737,7 @@ The `minimind-3` series structure is shown below:
 ![structure](./images/LLM-structure.jpg)
 ![structure-moe](./images/LLM-structure-moe.jpg)
 
-To modify model configuration, see [./model/model_minimind.py](./model/model_minimind.py). Reference model parameter versions are shown in the table below:
+To modify model configuration, see [src/minimind/model/model_minimind.py](./src/minimind/model/model_minimind.py). Reference model parameter versions are shown in the table below:
 
 | Model Name | params | len_vocab | max_pos | rope_theta | n_layers | d_model | kv_heads | q_heads | note |
 |------------|--------|-----------|---------|------------|----------|---------|----------|---------|------|
@@ -827,9 +846,9 @@ In plain terms, the core objective at this stage is **high-quality next-token co
 
 ```bash
 # Method 1
-torchrun --nproc_per_node 1 train_pretrain.py # 1 means single GPU training, adjust according to your hardware (set >=2)
+torchrun --nproc_per_node 1 -m minimind.trainer.train_pretrain # 1 means single GPU training, adjust according to your hardware (set >=2)
 # Method 2
-python train_pretrain.py
+python -m minimind.trainer.train_pretrain
 ```
 
 > The trained model weight files are saved by default every `save_interval steps` as: `pretrain_*.pth` (* is the specific model dimension, each save overwrites the previous file)
@@ -839,7 +858,7 @@ python train_pretrain.py
 
 ```bash
 # Simple test on pretraining results (outputs translated from Chinese):
-python eval_llm.py --weight pretrain
+python -m minimind.eval.eval_llm --weight pretrain
 
 💬: Why is the sky blue?
 🧠: The sky looks blue mainly because, after sunlight enters the atmosphere, short-wavelength blue light is scattered more easily by air molecules, so the human eye receives more blue light from every direction.
@@ -857,9 +876,9 @@ The current training applies truncation to instruction and response lengths, mai
 
 ```bash
 # Method 1
-torchrun --nproc_per_node 1 train_full_sft.py
+torchrun --nproc_per_node 1 -m minimind.trainer.train_full_sft
 # Method 2
-python train_full_sft.py
+python -m minimind.trainer.train_full_sft
 ```
 
 > The trained model weight files are saved by default every `save_interval steps` as: `full_sft_*.pth` (*
@@ -870,7 +889,7 @@ python train_full_sft.py
 
 ```bash
 # Simple test on SFT results (outputs translated from Chinese):
-python eval_llm.py --weight full_sft
+python -m minimind.eval.eval_llm --weight full_sft
 
 💬: Explain what machine learning is
 🧠: Machine learning is one of the core technologies of artificial intelligence. Algorithms let computers learn patterns from data and keep improving predictions or decisions; common applications include recommender systems, image recognition, speech recognition and natural language processing.
@@ -903,9 +922,9 @@ The `train_distillation.py` script is intended as a reference implementation for
 
 ```bash
 # Method 1
-torchrun --nproc_per_node 1 train_distillation.py
+torchrun --nproc_per_node 1 -m minimind.trainer.train_distillation
 # Method 2
-python train_distillation.py
+python -m minimind.trainer.train_distillation
 ```
 
 ### 4' LoRA (Low-Rank Adaptation)
@@ -916,16 +935,16 @@ Its core idea is to introduce low-rank incremental branches alongside the origin
 ```bash
 # train_lora.py can usually be completed fairly quickly even on CPU
 # Method 1
-cd trainer && torchrun --nproc_per_node 1 train_lora.py
+torchrun --nproc_per_node 1 -m minimind.trainer.train_lora
 # Method 2
-cd trainer && python train_lora.py
+python -m minimind.trainer.train_lora
 ```
 
 > The trained model weight files are saved by default every `save_interval steps` as: `lora_xxx_*.pth` (* is the specific model dimension, each save overwrites the previous file)
 
 
 LoRA is well-suited for handling problems like "how to let the model quickly adapt to private domains or vertical scenarios while preserving general capabilities as much as possible." For example, when the base model lacks medical knowledge, a medical-oriented LoRA weight layer can be stacked on top of the original model to achieve better domain performance at relatively small cost.
-Usually you only need to prepare multi-turn dialogue format data in the same way, place it in `lora_xxx.jsonl`, and then run `cd trainer && python train_lora.py` from the repository root to obtain new `LoRA` model weights.
+Usually you only need to prepare multi-turn dialogue format data in the same way, place it in `lora_xxx.jsonl`, and then run `python -m minimind.trainer.train_lora` from the repository root to obtain new `LoRA` model weights.
 
 Example 1: Vertical domain data
 
@@ -945,12 +964,12 @@ At this point, the [base model + LoRA weights] can be used in combination, prese
 
 ```bash
 # Note: the weight parameter specifies the base model type, which must be consistent with the base model used during train_lora training
-python eval_llm.py  --weight full_sft --lora_weight lora_medical
+python -m minimind.eval.eval_llm  --weight full_sft --lora_weight lora_medical
 
 👶: I have been feeling dizzy a lot lately. What could be the cause?
 🤖️: Dizziness can have many causes, including but not limited to: heart disease, eye injury, allergic reactions, skin problems, allergic reactions, stress, anxiety, fatigue, medication side effects, sexual dysfunction or other...
 
-python eval_llm.py  --weight full_sft --lora_weight lora_identity
+python -m minimind.eval.eval_llm  --weight full_sft --lora_weight lora_identity
 
 👶: What is your relationship with OpenAI?
 🤖️: I am MiniMind, an AI assistant developed by Jingyao Gong. I interact with users through natural language processing and algorithmic training.
@@ -962,7 +981,7 @@ PS: If you have sufficient data, you can also perform `full_sft` full-parameter 
 > `LoRA` weights can be merged back into the base model and exported as new complete model weights, using `convert_merge_base_lora` in `scripts/convert_model.py`:
 
 ```bash
-cd scripts && python convert_model.py
+python scripts/convert_model.py
 ```
 
 ### **5' Tool Calling & Adaptive Thinking**
@@ -998,7 +1017,7 @@ Tool Calling's chat template has been unified to parse as:
 You can also directly run simple tests via `eval_toolcall.py` (outputs below are translated from Chinese):
 
 ```bash
-python eval_toolcall.py --weight full_sft
+python -m minimind.eval.eval_toolcall --weight full_sft
 
 💬: What time is it now?
 🧠: <tool_call>{"name": "get_current_time", "arguments": {"timezone": "Asia/Shanghai"}}</tool_call>
@@ -1019,7 +1038,7 @@ More precisely, the approach is no longer to train a separate thinking model, bu
 
 ```bash
 # Test responses
-python eval_llm.py --load_from ./minimind-3 --open_thinking 1
+python -m minimind.eval.eval_llm --load_from ./minimind-3 --open_thinking 1
 ```
 
 OpenAI-API-SDK usage:
@@ -1115,9 +1134,9 @@ Specifically,
 
 ```bash
 # Method 1
-torchrun --nproc_per_node 1 train_dpo.py
+torchrun --nproc_per_node 1 -m minimind.trainer.train_dpo
 # Method 2
-python train_dpo.py
+python -m minimind.trainer.train_dpo
 ```
 
 > The trained model weight files are saved by default every `save_interval steps` as: `dpo_*.pth` (* is the specific model dimension, each save overwrites the previous file)
@@ -1163,7 +1182,7 @@ After downloading the reward model, it needs to be placed in the **sibling direc
 ```
 root/
 ├── minimind/                    # MiniMind project
-│   ├── model/
+│   ├── src/minimind/
 │   └── ...
 └── internlm2-1_8b-reward/       # Reward model
     ├── config.json
@@ -1256,9 +1275,9 @@ MiniMind's PPO implementation includes Actor (generating responses), Critic (eva
 
 ```bash
 # Method 1
-torchrun --nproc_per_node N train_ppo.py
+torchrun --nproc_per_node N -m minimind.trainer.train_ppo
 # Method 2
-python train_ppo.py
+python -m minimind.trainer.train_ppo
 ```
 
 > The trained model weight files are saved by default every `save_interval steps` as: `ppo_actor_*.pth` (* is the specific model dimension)
@@ -1292,9 +1311,9 @@ A more prominent issue with GRPO is Degenerate Groups: if for a certain question
 
 ```bash
 # Method 1
-torchrun --nproc_per_node N train_grpo.py
+torchrun --nproc_per_node N -m minimind.trainer.train_grpo
 # Method 2
-python train_grpo.py
+python -m minimind.trainer.train_grpo
 ```
 
 > The trained model weight files are saved by default every `save_interval steps` as: `grpo_*.pth`
@@ -1359,9 +1378,9 @@ Here, tool call legality, `gt` hits, format closure, unfinished penalty, and Rew
 ```bash
 # ① Default: use torch for rollout
 # Method 1
-torchrun --nproc_per_node N train_agent.py
+torchrun --nproc_per_node N -m minimind.trainer.train_agent
 # Method 2
-python train_agent.py
+python -m minimind.trainer.train_agent
 ```
 
 ```bash
@@ -1369,7 +1388,7 @@ python train_agent.py
 # Start sglang server first:
 python -m sglang.launch_server --model-path ./minimind-3 --attention-backend triton --host 0.0.0.0 --port 8998
 # Training parameters for reference:
-python train_agent.py --rollout_engine sglang --sglang_base_url http://localhost:8998 --sglang_shared_path ./ckpt_mm --data_path ../dataset/agent_rl_math.jsonl --use_wandb
+python -m minimind.trainer.train_agent --rollout_engine sglang --sglang_base_url http://localhost:8998 --sglang_shared_path ./ckpt_mm --data_path data/agent_rl_math.jsonl --use_wandb
 ```
 
 > The trained model weight files are saved by default every `save_interval steps` as: `agent_*.pth`
@@ -1395,7 +1414,7 @@ I personally view this implementation as a very interesting transitional version
 
 ```bash
 # Test the final model's Tool Use capability (outputs translated from Chinese)
-python eval_toolcall.py --weight agent
+python -m minimind.eval.eval_toolcall --weight agent
 
 💬: What time is it now?
 🧠: <tool_call>{"name": "get_current_time", "arguments": {"timezone": "Asia/Shanghai"}}</tool_call>
@@ -1432,7 +1451,7 @@ Returning to the "**unified framework**", the table below summarizes how differe
 
 ## Ⅴ Open-Sourced Training Results 📦
 
-> All released weights below were trained on the original Chinese `minimind_dataset` with the tokenizer now stored in `./model/tokenizer_zh`.
+> All released weights below were trained on the original Chinese `minimind_dataset` with the tokenizer now stored in `src/minimind/model/tokenizer_zh`.
 
 #### ① PyTorch Models ([ModelScope](https://www.modelscope.cn/models/gongjy/minimind-3-pytorch) | [HuggingFace](https://huggingface.co/jingyaogong/minimind-3-pytorch))
 
@@ -1695,7 +1714,7 @@ MiniMind supports length extrapolation of RoPE positional encoding through the Y
 When using the native torch model for inference with `eval_llm.py`, simply add the `--inference_rope_scaling` parameter to enable RoPE extrapolation:
 
 ```bash
-python eval_llm.py --weight full_sft --inference_rope_scaling
+python -m minimind.eval.eval_llm --weight full_sft --inference_rope_scaling
 ```
 
 For models in `Transformers` format, the following configuration can be added to `config.json` to achieve length extrapolation:
@@ -1810,11 +1829,11 @@ What this experiment suggests is simple: for this kind of benchmark, the bottlen
 
 * Start the server
     ```bash
-    cd scripts && python serve_openai_api.py
+    python scripts/serve_openai_api.py
     ```
 * Test the service interface
     ```bash
-    cd scripts && python chat_api.py
+    python scripts/chat_api.py
     ```
 * API request example (compatible with OpenAI API format)
     ```bash

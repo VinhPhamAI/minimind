@@ -1,8 +1,5 @@
 import os
-import sys
 
-__package__ = "trainer"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 import datasets  # noqa: F401  # Windows pyarrow/torch DLL conflict workaround (issue #771)
 import re
@@ -21,10 +18,11 @@ from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, DistributedSampler
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from transformers import AutoTokenizer
-from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
-from dataset.lm_dataset import AgentRLDataset
-from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, safe_math_eval, rep_penalty, resolve_dtype
-from trainer.rollout_engine import create_rollout_engine, compute_per_token_logps
+from minimind.paths import PROJECT_ROOT, TOKENIZER_DIR, DATA_DIR, OUT_DIR, CHECKPOINT_DIR
+from minimind.model.model_minimind import MiniMindConfig, MiniMindForCausalLM
+from minimind.data.lm_dataset import AgentRLDataset
+from minimind.trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, safe_math_eval, rep_penalty, resolve_dtype
+from minimind.trainer.rollout_engine import create_rollout_engine, compute_per_token_logps
 
 warnings.filterwarnings('ignore')
 
@@ -352,7 +350,7 @@ def rl_train_epoch(epoch, loader, iters, rollout_engine, ref_model, reward_model
             state_dict = raw_model.state_dict()
             torch.save({k: v.half().cpu() for k, v in state_dict.items()}, ckp)
             lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer,
-                         epoch=epoch, step=step, wandb=wandb, save_dir='../checkpoints', scheduler=scheduler)
+                         epoch=epoch, step=step, wandb=wandb, save_dir=str(CHECKPOINT_DIR), scheduler=scheduler)
             model.train()
             del state_dict
 
@@ -364,7 +362,7 @@ def rl_train_epoch(epoch, loader, iters, rollout_engine, ref_model, reward_model
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="MiniMind Agent RL")
-    parser.add_argument("--save_dir", type=str, default="../out", help="Directory to save the model")
+    parser.add_argument("--save_dir", type=str, default=str(OUT_DIR), help="Directory to save the model")
     parser.add_argument('--save_weight', default='agent', type=str, help="Name for saved weights")
     parser.add_argument("--epochs", type=int, default=1, help="Number of training epochs")
     parser.add_argument("--batch_size", type=int, default=2, help="Batch size")
@@ -382,8 +380,8 @@ if __name__ == "__main__":
     parser.add_argument('--max_seq_len', default=1024, type=int, help="Maximum sequence length")
     parser.add_argument("--max_gen_len", type=int, default=768, help="Maximum generation length per turn")
     parser.add_argument("--max_total_len", type=int, default=2500, help="Upper bound on the final total length on the training side")
-    parser.add_argument("--data_path", type=str, default="../dataset/agent_rl_math_en.jsonl", help="Training data path")
-    parser.add_argument("--tokenizer_path", type=str, default="../model", help="Tokenizer directory (use ../model/tokenizer_zh for the original Chinese data and weights)")
+    parser.add_argument("--data_path", type=str, default=str(DATA_DIR / "agent_rl_math_en.jsonl"), help="Training data path")
+    parser.add_argument("--tokenizer_path", type=str, default=str(TOKENIZER_DIR), help="Tokenizer directory (use src/minimind/model/tokenizer_zh for the original Chinese data and weights)")
     parser.add_argument("--num_generations", type=int, default=4, help="Number of generations per prompt")
     parser.add_argument("--beta", type=float, default=0.1, help="KL divergence penalty coefficient")
     parser.add_argument("--loss_type", type=str, default="cispo", choices=["grpo", "cispo"], help="Loss type")
@@ -397,11 +395,11 @@ if __name__ == "__main__":
     parser.add_argument("--debug_mode", action="store_true", help="Debug mode")
     parser.add_argument("--debug_interval", type=int, default=20, help="Debug logging interval")
     parser.add_argument("--thinking_ratio", type=float, default=0.1, help="Probability of enabling thinking (0.0~1.0)")
-    parser.add_argument("--reward_model_path", type=str, default="../../internlm2-1_8b-reward", help="Reward model path")
+    parser.add_argument("--reward_model_path", type=str, default=str(PROJECT_ROOT.parent / "internlm2-1_8b-reward"), help="Reward model path")
     parser.add_argument("--rollout_engine", type=str, default="torch", choices=["torch", "sglang"], help="Rollout engine type")
     parser.add_argument("--sglang_base_url", type=str, default="http://localhost:8998", help="SGLang server URL")
-    parser.add_argument("--sglang_model_path", type=str, default="../model", help="SGLang tokenizer path")
-    parser.add_argument("--sglang_shared_path", type=str, default="./sglang_ckpt_agent", help="SGLang shared storage path")
+    parser.add_argument("--sglang_model_path", type=str, default=str(TOKENIZER_DIR), help="SGLang tokenizer path")
+    parser.add_argument("--sglang_shared_path", type=str, default=str(CHECKPOINT_DIR / "sglang_ckpt_agent"), help="SGLang shared storage path")
     args = parser.parse_args()
 
     local_rank = init_distributed_mode()
@@ -411,7 +409,7 @@ if __name__ == "__main__":
     os.makedirs(args.save_dir, exist_ok=True)
     lm_config = MiniMindConfig(hidden_size=args.hidden_size, num_hidden_layers=args.num_hidden_layers,
                                max_seq_len=args.max_seq_len + args.max_gen_len, use_moe=bool(args.use_moe))
-    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir='../checkpoints') if args.from_resume == 1 else None
+    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir=str(CHECKPOINT_DIR)) if args.from_resume == 1 else None
 
     device_type = "cuda" if torch.device(args.device).type == "cuda" else "cpu"
     args.dtype = resolve_dtype(args.dtype, args.device)

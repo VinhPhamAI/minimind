@@ -11,10 +11,10 @@ Output files use an `_en` suffix so they never overwrite the original Chinese fi
   rlaif_en.jsonl                              UltraFeedback prompts (train_gen)                      {"conversations": [...]}
   agent_rl_math_en.jsonl                      GSM8K (main/train) with the calculate_math tool         {"conversations": [...], "gt": [...]}
 
-Usage (from the repository root or from scripts/):
-  python scripts/prepare_data.py --size mini                      # everything, mini size
-  python scripts/prepare_data.py --size full --stages pretrain    # only full pretraining data
-  python scripts/prepare_data.py --size mini --limit 300          # quick smoke test (a few hundred samples per source)
+Usage (from the repository root):
+  uv run python scripts/prepare_data.py --size mini                      # everything, mini size
+  uv run python scripts/prepare_data.py --size full --stages pretrain    # only full pretraining data
+  uv run python scripts/prepare_data.py --size mini --limit 300          # quick smoke test (a few hundred samples per source)
 """
 import argparse
 import ast
@@ -27,7 +27,8 @@ import time
 
 from datasets import load_dataset
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from minimind.paths import DATA_DIR, TOKENIZER_DIR
+
 
 SIZES = {
     # pretrain_chars: total characters of pretraining text (the English tokenizer averages ~3.75 characters per token)
@@ -440,12 +441,12 @@ def main():
     parser = argparse.ArgumentParser(description="Build English training data for MiniMind")
     parser.add_argument('--size', default='mini', choices=list(SIZES), help="mini (~0.25B pretraining tokens) or full (~2B)")
     parser.add_argument('--stages', default='pretrain,sft,dpo,rlaif,agent', help="Comma-separated stages to build")
-    parser.add_argument('--out_dir', default=os.path.join(ROOT, 'dataset'), help="Output directory")
+    parser.add_argument('--out_dir', default=str(DATA_DIR), help="Output directory")
     parser.add_argument('--limit', default=0, type=int, help="Max samples per source, for quick tests (0 = no limit)")
     parser.add_argument('--seed', default=42, type=int, help="Random seed")
     parser.add_argument('--pretrain_chars', default=0, type=float, help="Override the pretraining character budget")
     parser.add_argument('--chunk_chars', default=0, type=int, help="Override the pretraining chunk length in characters")
-    parser.add_argument('--tokenizer_path', default=os.path.join(ROOT, 'model'), help="Tokenizer used to measure SFT conversations")
+    parser.add_argument('--tokenizer_path', default=str(TOKENIZER_DIR), help="Tokenizer used to measure SFT conversations")
     parser.add_argument('--max_seq_len', default=4096, type=int, help="Max tokens of an SFT conversation; longer ones are cut at an assistant turn (match train_full_sft.py)")
     parser.add_argument('--max_think_chars', default=4096, type=int, help="Drop reasoning samples whose thinking is longer than this")
     parser.add_argument('--dpo_max_chars', default=3600, type=int, help="Max characters of a DPO chosen/rejected conversation")
